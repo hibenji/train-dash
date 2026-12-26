@@ -23,6 +23,7 @@ Open them on the hotspot: http://10.77.0.1 and http://10.77.0.1/flow
 - `rail.db`: tracks with speed limits (OpenStreetMap, the data behind OpenRailwayMap, ODbL), made by `tools/build-rail.py <download folder>`.
   It downloads whole regions, never our position, and can be resumed. Overpass blocks an address for a while after many big requests.
 - `tools/mock.py`: fake data server on 127.0.0.1:8931, run from this folder (`FIX=1` gives the GPS a fix). It reads the live state first.
+  `tools/trip.json` (a saved answer of the train's `/trip`) is optional and not in Git, because it is a real journey. Without it the mock has no timetable.
 - `tools/test-*.cjs`: browser checks with puppeteer-core. They need Chrome and a real graphics chip, so run them on a laptop.
 
 ## The log

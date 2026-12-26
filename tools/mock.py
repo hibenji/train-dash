@@ -13,7 +13,7 @@ R.update(login=False,zone="hotspot",wifi={"ssid":"Train guest Wi-Fi","signal":-6
 import os,sys,importlib.util
 sys.dont_write_bytecode=True
 _s=importlib.util.spec_from_file_location('srv','server.py');srv=importlib.util.module_from_spec(_s);_s.loader.exec_module(srv);srv.load_places()
-R["trip"]=srv.trip_info(json.load(open('tools/trip.json')))
+R["trip"]=srv.trip_info(json.load(open('tools/trip.json')) if os.path.exists('tools/trip.json') else {})
 for i,p in enumerate(h): p["p"]=[46.80+.195*i/899,13.47-.30*(i/899)**.6]
 N={"name":"Obervellach","country":"AT","km":5.6}
 R["train"]={"name":"ICE 116","kmh":98.8,"fix":True,"lat":46.995,"lon":13.170,"near":N}

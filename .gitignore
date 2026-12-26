@@ -4,3 +4,4 @@ __pycache__/
 *.new
 .env
 *.log
+tools/trip.json
