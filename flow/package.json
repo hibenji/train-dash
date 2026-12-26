@@ -1,0 +1,1 @@
+{"name":"train-flow","private":true,"type":"module","scripts":{"build":"esbuild main.js --bundle --minify --format=esm --outfile=../flow.js"},"dependencies":{"three":"0.180.0"},"devDependencies":{"esbuild":"0.25.9"}}

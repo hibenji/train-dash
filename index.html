@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Train network</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--card:#fff;--ink:#191919;--dim:#666;--line:#e7e7e7;--axis:#c2c2c2;--wash:#f1f1f1;
+--eth0:#257de0;--wlan1:#f47230;--android:#00b894;--iphone:#f2a600;--good:#0aac23;--warn:#fbb315;--bad:#dc3c3d;--accent:#1b64be;--on:#fff}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--card:#191919;--ink:#efefef;--dim:#9c9c9c;--line:#303030;--axis:#474747;--wash:#262626;
+--eth0:#338ced;--wlan1:#e76624;--android:#00a888;--iphone:#d28e05;--accent:#84b9f3;--on:#0b0b0b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main,header{max-width:1080px;margin:0 auto;padding:0 16px}
+header{padding-top:20px}
+h1{font-size:26px;line-height:1.2;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:16px;margin:0}
+p{margin:0}.dim{color:var(--dim)}.small{font-size:13px}
+.totals{display:flex;flex-wrap:wrap;gap:8px 36px;margin:18px 0}
+.totals b{display:block;font-size:28px;font-weight:600;line-height:1.15;letter-spacing:-.01em}
+.totals small{font-size:15px;font-weight:400;color:var(--dim)}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px}
+nav button{border:0;background:none;border-radius:0;padding:10px 12px;margin-bottom:-1px;color:var(--dim);border-bottom:2px solid transparent}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--ink);font-weight:600}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.cols{columns:2 400px;column-gap:16px}.cols section{break-inside:avoid}
+button,select,input{font:inherit;font-weight:400;color:inherit;border-radius:7px;border:1px solid var(--axis);background:var(--card);padding:8px 12px;min-height:40px;max-width:100%}
+button{cursor:pointer}button:hover{background:var(--wash)}nav button:hover{background:none;color:var(--ink)}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}button.main:hover{filter:brightness(1.08)}
+button.danger{color:var(--bad);border-color:var(--bad)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:inline-flex}.seg button{min-height:34px;padding:4px 12px;border-radius:0;margin-left:-1px}
+.seg button:first-child{border-radius:7px 0 0 7px}.seg button:last-child{border-radius:0 7px 7px 0}
+.seg button[aria-pressed=true]{background:var(--wash);font-weight:600}
+.link{display:grid;grid-template-columns:minmax(190px,1.6fr) repeat(5,minmax(74px,1fr));gap:4px 12px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.link:first-child{border-top:0;padding-top:0}.link:last-child{padding-bottom:0}
+.name{display:flex;gap:10px;align-items:center;font-weight:600;min-width:0}.name>span:last-child{min-width:0;overflow-wrap:anywhere}
+.name i{flex:none;width:12px;height:12px;border-radius:3px}.name .state{display:block;font-weight:400;font-size:13px;color:var(--dim)}
+.m{font-variant-numeric:tabular-nums}.m span{display:block;font-size:12px;color:var(--dim)}
+.off .m{color:var(--dim)}
+.st::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--axis)}
+.st.good::before{background:var(--good)}.st.warn::before{background:var(--warn);border-radius:1px;transform:rotate(45deg)}.st.bad::before{background:var(--bad);border-radius:1px}
+.note{border-left:4px solid var(--warn);display:none;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.note.show{display:flex}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--dim);margin-bottom:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}.legend.lines i{height:3px;border-radius:2px;vertical-align:4px}
+.chart{position:relative;height:220px;touch-action:pan-y}.chart svg{display:block;width:100%;height:100%}
+.chart text{fill:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.tip{position:absolute;top:4px;pointer-events:none;background:var(--card);border:1px solid var(--axis);border-radius:7px;padding:8px 10px;font-size:13px;display:none;white-space:nowrap;z-index:2}
+.tip div{display:flex;gap:8px;align-items:center}.tip i{width:12px;height:3px;border-radius:2px}.tip b{min-width:74px;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th{font-weight:400;color:var(--dim);font-size:13px;text-align:left}
+td,th{padding:7px 14px 7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;vertical-align:top}thead th{border-top:0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 20px;margin:0;font-size:14px}dt{color:var(--dim)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+details{margin-top:12px}summary{cursor:pointer;color:var(--dim);font-size:13px;padding:4px 0}
+form{display:grid;gap:14px}label.f{display:grid;gap:4px;font-weight:600}label.f span,.hint{font-weight:400;font-size:13px;color:var(--dim)}
+label.c{display:grid;grid-template-columns:22px 1fr;gap:0 8px;font-weight:600}label.c input{min-height:0;width:18px;height:18px;margin:2px 0 0;accent-color:var(--accent)}label.c span{grid-column:2;font-weight:400;font-size:13px;color:var(--dim)}
+.role{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.nets button{display:flex;width:100%;justify-content:space-between;gap:12px;border:0;border-top:1px solid var(--line);border-radius:0;text-align:left}
+.nets span:first-child{overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--page);padding:10px 16px;border-radius:8px;max-width:calc(100% - 32px);display:none;z-index:9}
+[hidden]{display:none!important}
+@media (max-width:720px){.link{grid-template-columns:repeat(3,1fr)}.name{grid-column:1/-1}.totals{gap:12px 28px}}
+a.flow{color:var(--accent);display:inline-block;margin:0 0 12px}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="headline">Loading…</h1>
+  <p class="dim" id="sub"></p>
+  <div class="totals">
+    <div><b id="tdown">–</b><span class="dim small">Download</span></div>
+    <div><b id="tup">–</b><span class="dim small">Upload</span></div>
+    <div><b id="tdev">–</b><span class="dim small">Hotspot devices</span></div>
+    <div><b id="tused">–</b><span class="dim small" id="tsince">Data used</span></div>
+  </div>
+  <a class="flow" href="/flow">Open the 3D traffic view</a>
+  <nav role="tablist"><button role="tab" data-tab="status" aria-selected="true">Status</button><button role="tab" data-tab="stats" aria-selected="false">Statistics</button><button role="tab" data-tab="settings" aria-selected="false">Settings</button></nav>
+</header>
+<main>
+  <section class="note" id="note"><p id="notetext"></p><button class="main" id="notebtn"></button></section>
+
+  <div id="status">
+    <section><div id="links"></div></section>
+    <section>
+      <div class="head"><h2 id="ctitle">Download by link</h2>
+        <div class="row"><div class="seg" id="dir"><button data-v="d" aria-pressed="true">Download</button><button data-v="u" aria-pressed="false">Upload</button></div>
+        <div class="seg" id="range"><button data-v="120" aria-pressed="true">2 min</button><button data-v="600" aria-pressed="false">10 min</button><button data-v="1800" aria-pressed="false">30 min</button></div></div></div>
+      <div class="legend" id="lg1"></div><div class="chart" id="c1"></div>
+      <h2 style="margin:20px 0 8px">Response time by link</h2>
+      <div class="legend lines" id="lg2"></div><div class="chart" id="c2" style="height:170px"></div>
+      <details id="tbl"><summary>Show as a table</summary><div class="scroll"><table><thead></thead><tbody></tbody></table></div></details>
+    </section>
+    <section><div class="head"><h2>Speed test</h2><button id="speed">Test download speed</button></div><p id="speedres" class="dim">Downloads through the tunnel for 8 seconds, up to 100 MB.</p></section>
+  </div>
+
+  <div id="stats" hidden>
+    <div class="cols">
+      <section><div class="head"><h2>Data used</h2><button id="reset">Reset counters</button></div><div class="scroll"><table><thead><tr><th>Link</th><th>Down</th><th>Up</th><th>Total</th></tr></thead><tbody id="used"></tbody></table></div></section>
+      <section><div class="head"><h2>Hotspot devices</h2></div><div class="scroll"><table id="devs"></table></div></section>
+      <section><div class="head"><h2>Tunnel</h2></div><dl id="tunnel"></dl></section>
+      <section><div class="head"><h2>Raspberry Pi</h2></div><dl id="pi"></dl></section>
+    </div>
+    <section><div class="head"><h2>Recent events</h2></div><div class="scroll"><table><tbody id="events"></tbody></table></div></section>
+  </div>
+
+  <div id="settings" hidden>
+    <section class="note" id="lockbox"><form id="unlock" style="display:flex;flex-wrap:wrap;align-items:end;gap:10px"><label class="f">Hotspot password<span>Needed to change settings from home Wi-Fi.</span><input type="password" name="key" autocomplete="current-password" required></label><button class="main">Unlock settings</button></form></section>
+    <div class="cols">
+      <section><div class="head"><h2>Train Wi-Fi</h2><button id="scan">Scan for networks</button></div>
+        <p id="wifinow"></p><div class="nets" id="nets"></div>
+        <form id="join" hidden style="margin-top:14px"><label class="f">Network name<input name="ssid" required maxlength="32"></label><label class="f">Password<span id="pwhint">Leave empty for open networks.</span><input name="password" type="password" autocomplete="off"></label><button class="main">Join network</button></form>
+        <div style="border-top:1px solid var(--line);margin-top:16px;padding-top:14px"><p><b>Login page</b></p><p class="hint" style="margin-bottom:10px">Sends hotspot devices straight through train Wi-Fi so its login page can open. Turn it off once you are logged in.</p><button id="portal"></button></div>
+      </section>
+      <section><div class="head"><h2>Bonding</h2></div>
+        <form id="cfg"><label class="f">Mode<select name="scheduler"><option value="minrtt">Lowest delay (best for poor links)</option><option value="wlb">Balanced (combines speed)</option><option value="wlb_udp_pin">Balanced, one link per UDP stream</option><option value="failover">Failover (allows backup links)</option></select><span id="modehint"></span></label>
+          <div id="roles" style="display:grid;gap:8px"></div>
+          <label class="c"><input type="checkbox" name="boost">TCP boost<span>Lets a single download use every link.</span></label>
+          <label class="c"><input type="checkbox" name="reorder">Reorder buffer<span>Steadier UDP downloads, with slightly more delay.</span></label>
+          <label class="f">Resend over another link<select name="reinjection"><option value="off">Off</option><option value="idle">When the tunnel is quiet</option><option value="deadline">When data is late</option></select><span>Smooths over dropouts but uses extra data.</span></label>
+          <button class="main">Save and reconnect</button></form>
+      </section>
+      <section><div class="head"><h2>Hotspot</h2></div>
+        <form id="hs"><label class="f">Name<input name="ssid" required maxlength="32"></label><label class="f">New password<span>Leave empty to keep the current one.</span><input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="63"></label><label class="f">Band<select name="band"><option value="a">5 GHz (faster)</option><option value="bg">2.4 GHz (older devices)</option></select></label><button class="main">Save and restart hotspot</button></form>
+      </section>
+      <section><div class="head"><h2>Power</h2></div><div class="row"><button data-p="tunnel">Restart tunnel</button><button data-p="reboot">Reboot Pi</button><button class="danger" data-p="off">Shut down Pi</button></div></section>
+    </div>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const L={eth0:"5G router",wlan1:"Train Wi-Fi",android:"Android",iphone:"iPhone"},K=Object.keys(L);
+let S=null,H=[],dir="d",range=120,key="",dirtyC=false,dirtyH=false,fails=0;
+const el=(t,p={},...c)=>{const e=document.createElement(t);for(const k in p)k in e?e[k]=p[k]:e.setAttribute(k,p[k]);e.append(...c.filter(x=>x!=null));return e};
+const rate=b=>b==null?"–":b>=1e6?(b/1e6).toFixed(b>=1e8?0:1)+" Mbps":Math.round(b/1e3)+" kbps";
+const size=b=>b>=1e9?(b/1e9).toFixed(2)+" GB":b>=1e6?(b/1e6).toFixed(1)+" MB":Math.round((b||0)/1e3)+" kB";
+const dur=s=>{s=Math.round(s||0);const h=s/3600|0,m=(s%3600)/60|0;return h?`${h} h ${m} min`:m?`${m} min`:`${s} s`};
+const clock=(t,sec)=>new Date(t*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",...(sec?{second:"2-digit"}:{})});
+const sig=d=>d==null?"–":(d>=-60?"Strong":d>=-72?"Fair":"Weak")+` (${d} dBm)`;
+function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(t.h);t.h=setTimeout(()=>t.style.display="none",5000)}
+async function post(a,d={},btn){if(btn)btn.disabled=true;try{const r=await fetch("/api/"+a,{method:"POST",headers:{"X-Train":"1","Content-Type":"application/json"},body:JSON.stringify({...d,key})});const j=await r.json();
+  if(r.status==401){key="";lock();show("settings")}if(!r.ok)throw Error(j.error);if(j.ok)toast(j.ok);return j}catch(e){toast(e instanceof TypeError?"No answer from the Pi. Check that you are on the hotspot.":e.message);return null}finally{if(btn)btn.disabled=false}}
+function show(t){for(const b of $$("nav button"))b.setAttribute("aria-selected",b.dataset.tab==t);for(const i of["status","stats","settings"])$("#"+i).hidden=i!=t;if(t=="status")charts()}
+$$("nav button").forEach(b=>b.onclick=()=>show(b.dataset.tab));
+function lock(){$("#lockbox").classList.toggle("show",S?.zone=="home"&&!key)}
+
+function linkState(k,l){const role=S.config?.roles?.[k];
+  if(role=="off")return["","Turned off"];
+  if(!l.present)return["","Not plugged in"];
+  if(!l.carrier)return["",k=="eth0"?"No cable connected":k=="wlan1"?"Not connected":"Tethering is off"];
+  if(l.path=="active")return["good",role=="backup"?"Ready as backup":"In use"];
+  if(l.path=="standby")return["good","Ready as backup"];
+  if(k=="wlan1"&&S.login)return["warn","Needs login"];
+  if(S.session.state!="connected")return["warn","Waiting for the tunnel"];
+  return["warn","Can't reach the server"]}
+const names=k=>k=="wlan1"&&S.wifi?.ssid?`${L[k]}: ${S.wifi.ssid}`:L[k];
+function render(){
+  const ls=S.links,on=K.filter(k=>ls[k].path=="active"),conn=S.session.state=="connected";
+  $("#headline").textContent=S.portal?"Login mode: not bonded":!conn?"Tunnel is not connected":on.length>1?`Bonded over ${on.length} links`:on.length==1?`Online over ${L[on[0]]} only`:"No working link";
+  $("#sub").textContent=S.portal?"Hotspot traffic goes straight through train Wi-Fi.":conn?`${on.map(k=>L[k]).join(", ")||"Waiting for a link"}. Connected for ${dur(S.session.uptime_seconds)}.`:"Hotspot traffic goes directly over any working link until the tunnel is back.";
+  const sum=f=>K.reduce((a,k)=>a+(ls[k][f]||0),0);
+  $("#tdown").textContent=rate(sum("down"));$("#tup").textContent=rate(sum("up"));$("#tdev").textContent=(S.devices||[]).length;$("#tused").textContent=size(sum("used_down")+sum("used_up"));
+  $("#tsince").textContent="Data used since "+new Date(S.usage_since*1000).toLocaleDateString([],{day:"numeric",month:"short"});
+  const n=$("#note"),nb=$("#notebtn");n.classList.toggle("show",!!(S.portal||S.login));
+  if(S.portal){$("#notetext").textContent="Login mode is on. Open neverssl.com, log in to the Wi-Fi, then turn this off.";nb.textContent="Turn off login mode";nb.onclick=()=>post("portal",{on:false},nb).then(poll)}
+  else if(S.login){$("#notetext").textContent=`${S.wifi?.ssid||"The Wi-Fi"} is asking for a login.`;nb.textContent="Turn on login mode";nb.onclick=()=>post("portal",{on:true},nb).then(poll)}
+  $("#links").replaceChildren(...K.map(k=>{const l=ls[k],[c,t]=linkState(k,l),m=(a,b)=>el("div",{className:"m"},el("span",{textContent:a}),b);
+    return el("div",{className:"link"+(l.path=="active"?"":" off")},el("div",{className:"name"},el("i",{style:`background:var(--${k})`}),el("span",{},names(k),el("span",{className:"state st "+c,textContent:t}))),
+      m("Download",rate(l.down)),m("Upload",rate(l.up)),m("Response",l.rtt?Math.round(l.rtt)+" ms":"–"),m("Upload loss",l.loss==null?"–":l.loss+"%"),m("Data used",size(l.used_down+l.used_up)))}));
+  const sp=S.speed||{};$("#speed").disabled=sp.running;$("#speedres").textContent=sp.running?"Testing…":sp.error?`Last test failed: ${sp.error}.`:sp.mbps?`${sp.mbps} Mbps at ${clock(sp.at)}. Each test uses up to 100 MB.`:"Downloads through the tunnel for 8 seconds, up to 100 MB.";
+  $("#used").replaceChildren(...K.map(k=>el("tr",{},...[L[k],size(ls[k].used_down),size(ls[k].used_up),size(ls[k].used_down+ls[k].used_up)].map(x=>el("td",{textContent:x})))));
+  const dv=S.devices||[];$("#devs").replaceChildren(...(dv.length?[el("thead",{},el("tr",{},...["Device","Signal","Down","Up","Online"].map(x=>el("th",{textContent:x})))),el("tbody",{},...dv.map(d=>el("tr",{},el("td",{},d.name||"Unnamed device",el("div",{className:"dim small",textContent:d.ip||d.mac})),...[sig(d.signal),size(d.down),size(d.up),dur(d.seconds)].map(x=>el("td",{textContent:x})))))]:[el("tbody",{},el("tr",{},el("td",{className:"dim",textContent:"No devices are connected to the hotspot."})))]));
+  const dls=(id,o)=>$(id).replaceChildren(...Object.entries(o).flatMap(([a,b])=>[el("dt",{textContent:a}),el("dd",{textContent:b??"–"})]));
+  const t=S.traffic,h=S.hybrid||{},r=S.reorder||{};
+  dls("#tunnel",{"State":S.session.state||"stopped","Server":S.server.host?`${S.server.host}:${S.server.port}`:"–","Address":S.tunnel.ipv4,"Packet size":S.tunnel.mtu?S.tunnel.mtu+" bytes":"–","Mode":S.multipath.scheduler?.applied,"Reconnects":S.session.reconnect_count,"Received / sent":`${size(t.rx_bytes)} / ${size(t.tx_bytes)}`,"Datagrams lost":`${t.dgram_lost??0} of ${t.dgram_sent??0}`,"Boosted TCP connections":`${h.tcp_flows_active??0} now, ${h.tcp_flows_total??0} total`,"Reordered packets":`${r.gap_filled??0} fixed, ${r.gap_timeout??0} given up`});
+  const y=S.system||{},th=parseInt(S.throttled||"0",16);
+  dls("#pi",{"Temperature":y.temp+" °C","Processor":y.cpu+"%","Memory":y.mem+"%","Power":th&1?"Too weak right now":th&0x10000?"Was too weak since boot":"Good","Running for":dur(y.uptime),"Wi-Fi signal":sig(S.wifi?.signal)});
+  const ev=[];const live={};for(const e of S.events||[]){const d=e.data||{},k=d.interface;let m=null;
+    if(e.type=="path.active"){if(!live[k])m=`${L[k]||k} came online`;live[k]=1}else if(e.type=="path.closed"){if(live[k])m=`${L[k]||k} dropped out`;live[k]=0}
+    else if(!e.type.startsWith("path."))m=e.message;
+    if(m)ev.push([Date.parse(e.timestamp)/1000,m])}
+  $("#events").replaceChildren(...(ev.length?ev.slice(-25).reverse().map(([a,m])=>el("tr",{},el("td",{className:"dim",style:"width:90px",textContent:clock(a,1)}),el("td",{textContent:m}))):[el("tr",{},el("td",{className:"dim",textContent:"Nothing has happened since the tunnel started."}))]));
+  $("#wifinow").textContent=S.wifi?.ssid?`Connected to ${S.wifi.ssid}. Signal: ${sig(S.wifi.signal)}.`:"Not connected.";
+  const p=$("#portal");p.textContent=S.portal?"Turn off login mode":"Turn on login mode";p.className=S.portal?"main":"";
+  if(!dirtyC&&S.config)fillCfg(S.config);if(!dirtyH&&S.hotspot){$("#hs").ssid.value=S.hotspot.ssid;$("#hs").band.value=S.hotspot.band||"a"}
+  lock();
+}
+const HINT={minrtt:"Fills the fastest-responding link first.",wlb:"Splits traffic by what each link can carry. Uses mobile data constantly.",wlb_udp_pin:"Try this if calls or games stutter in Balanced.",failover:"Backup links carry traffic only when the others fail. Good for limited data."};
+function fillCfg(c){const f=$("#cfg");f.scheduler.value=c.scheduler;f.boost.checked=c.boost;f.reorder.checked=c.reorder;f.reinjection.value=c.reinjection;
+  if(!$("#roles").children.length)$("#roles").append(...K.map(k=>el("label",{className:"role"},el("b",{textContent:L[k]}),el("select",{name:"role_"+k},el("option",{value:"on",textContent:"Use"}),el("option",{value:"backup",textContent:"Backup only"}),el("option",{value:"off",textContent:"Off"})))));
+  for(const k of K)f["role_"+k].value=c.roles[k];modes()}
+function modes(){const f=$("#cfg"),fo=f.scheduler.value=="failover";$("#modehint").textContent=HINT[f.scheduler.value];for(const k of K){const s=f["role_"+k];s.options[1].disabled=!fo;if(!fo&&s.value=="backup")s.value="on"}}
+
+/* charts */
+const NS="http://www.w3.org/2000/svg",sv=(t,a,txt)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e};
+const nice=m=>{const p=10**Math.floor(Math.log10(m));for(const x of[1,2,4,5,10])if(m<=x*p)return x*p;return 10*p};
+function windowed(){const end=H.length?H[H.length-1].t:0,w=H.filter(p=>p.t>=end-range),n=Math.max(1,Math.ceil(w.length/180)),o=[];
+  if(n==1)return[w,end];for(let i=0;i<w.length;i+=n){const g=w.slice(i,i+n),q={t:g[g.length-1].t,d:{},u:{},r:{}};for(const k of K){for(const f of"du")q[f][k]=g.reduce((a,p)=>a+p[f][k],0)/g.length;const r=g.map(p=>p.r[k]).filter(x=>x!=null);q.r[k]=r.length?r.reduce((a,b)=>a+b)/r.length:null}o.push(q)}return[o,end]}
+function chart(id,stacked,get,fmt,unit,floor){
+  const box=$(id),W=box.clientWidth,Ht=box.clientHeight;if(!W)return;const[P,end]=windowed(),l=56,b=24,top=8,right=8;
+  const max=nice(Math.max(floor,...P.map(p=>stacked?K.reduce((a,k)=>a+(get(p,k)||0),0):Math.max(0,...K.map(k=>get(p,k)||0)))));
+  const x=t=>l+(W-l-right)*(1-(end-t)/range),y=v=>Ht-b-(Ht-b-top)*v/max,s=sv("svg",{viewBox:`0 0 ${W} ${Ht}`,role:"img","aria-label":stacked?"Traffic per link over time":"Response time per link over time"});
+  for(let i=0;i<=2;i++){const v=max*i/2;s.append(sv("line",{x1:l,x2:W-right,y1:y(v),y2:y(v),stroke:`var(--${i?"line":"axis"})`}),sv("text",{x:l-8,y:y(v)+4,"text-anchor":"end"},unit(v)))}
+  const ago=range==120?["2 min ago","1 min ago"]:[range/60+" min ago",range/120+" min ago"];
+  s.append(sv("text",{x:l,y:Ht-5},ago[0]),sv("text",{x:l+(W-l-right)/2,y:Ht-5,"text-anchor":"middle"},ago[1]),sv("text",{x:W-right,y:Ht-5,"text-anchor":"end"},"Now"));
+  if(stacked){let base=P.map(()=>0);for(const k of K){const nx=P.map((p,i)=>base[i]+(get(p,k)||0));if(nx.some((v,i)=>v-base[i]>max*.002)){
+      s.append(sv("path",{fill:`var(--${k})`,stroke:"var(--card)","stroke-width":1,d:"M"+P.map((p,i)=>`${x(p.t).toFixed(1)},${y(nx[i]).toFixed(1)}`).join("L")+"L"+P.map((p,i)=>`${x(p.t).toFixed(1)},${y(base[i]).toFixed(1)}`).reverse().join("L")+"Z"}))}base=nx}}
+  else for(const k of K){let d="",pen=0,last=null;for(const p of P){const v=get(p,k);if(v==null){pen=0;continue}d+=(pen?"L":"M")+x(p.t).toFixed(1)+","+y(v).toFixed(1);pen=1;last=p}
+    if(d)s.append(sv("path",{d,fill:"none",stroke:`var(--${k})`,"stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"}),last===P[P.length-1]?sv("circle",{cx:x(last.t),cy:y(get(last,k)),r:4,fill:`var(--${k})`,stroke:"var(--card)","stroke-width":2}):"")}
+  const hair=sv("line",{y1:top,y2:Ht-b,stroke:"var(--dim)",visibility:"hidden"});s.append(hair);
+  const tip=el("div",{className:"tip"});box.replaceChildren(s,tip);
+  const move=cx=>{if(!P.length)return;const p=P.reduce((a,q)=>Math.abs(x(q.t)-cx)<Math.abs(x(a.t)-cx)?q:a);hair.setAttribute("x1",x(p.t));hair.setAttribute("x2",x(p.t));hair.setAttribute("visibility","visible");
+    tip.replaceChildren(el("span",{className:"dim",textContent:clock(p.t,1)}),...K.filter(k=>get(p,k)!=null&&S.links[k].present).map(k=>el("div",{},el("i",{style:`background:var(--${k})`}),el("b",{textContent:fmt(get(p,k))}),el("span",{className:"dim",textContent:L[k]}))),stacked?el("div",{},el("i"),el("b",{textContent:fmt(K.reduce((a,k)=>a+get(p,k),0))}),el("span",{className:"dim",textContent:"Total"})):null);
+    tip.style.display="block";const w=tip.offsetWidth;tip.style.left=Math.max(0,x(p.t)+12+w>W?x(p.t)-w-12:x(p.t)+12)+"px"};
+  box.onpointermove=e=>{box.cx=e.clientX-box.getBoundingClientRect().left;move(box.cx)};box.onpointerleave=()=>{box.cx=null;tip.style.display="none";hair.setAttribute("visibility","hidden")};
+  if(box.cx!=null)move(box.cx)}
+function charts(){if(!S||$("#status").hidden)return;const f=dir;
+  $("#ctitle").textContent=(f=="d"?"Download":"Upload")+" by link";
+  for(const g of["#lg1","#lg2"])$(g).replaceChildren(...K.map(k=>el("span",{},el("i",{style:`background:var(--${k})`}),L[k])));
+  chart("#c1",true,(p,k)=>p[f][k],rate,v=>v>=1e6?+(v/1e6).toFixed(1)+"M":v?Math.round(v/1e3)+"k":"0",1e6);
+  chart("#c2",false,(p,k)=>p.r[k],v=>Math.round(v)+" ms",v=>Math.round(v)+(v?" ms":""),50);
+  if($("#tbl").open){const[P]=windowed();$("#tbl thead").replaceChildren(el("tr",{},...["Time",...K.map(k=>L[k])].map(x=>el("th",{textContent:x}))));
+    $("#tbl tbody").replaceChildren(...P.slice(-20).reverse().map(p=>el("tr",{},el("td",{textContent:clock(p.t,1)}),...K.map(k=>el("td",{textContent:rate(p[f][k])+(p.r[k]?`, ${Math.round(p.r[k])} ms`:"")})))))}}
+for(const[id,fn]of[["#dir",v=>dir=v],["#range",v=>range=+v]])$$(id+" button").forEach(b=>b.onclick=()=>{fn(b.dataset.v);$$(id+" button").forEach(o=>o.setAttribute("aria-pressed",o==b));charts()});
+$("#tbl").ontoggle=charts;addEventListener("resize",charts);
+
+/* settings */
+$("#speed").onclick=e=>post("speedtest",{},e.target).then(poll);
+$("#reset").onclick=e=>confirm("Reset the data counters for all links to zero?")&&post("reset-usage",{},e.target).then(poll);
+$("#portal").onclick=e=>post("portal",{on:!S.portal},e.target).then(poll);
+$("#scan").onclick=async e=>{e.target.textContent="Scanning…";const j=await post("scan",{},e.target);e.target.textContent="Scan for networks";if(!j)return;$("#join").hidden=false;
+  $("#nets").replaceChildren(...j.networks.map(n=>el("button",{type:"button",onclick:()=>{const f=$("#join");f.ssid.value=n.ssid;f.password.value="";f.sec=n.security;$("#pwhint").textContent=n.saved?"Saved. Leave empty to use the saved password.":n.security?"This network needs a password.":"This network is open. Leave empty.";f.password.focus()}},el("span",{textContent:n.ssid}),el("span",{className:"dim",textContent:(n.active?"Connected, ":n.saved?"Saved, ":n.security?"":"Open, ")+n.signal+"%"}))));if(!j.networks.length)toast("No networks found. Try again in a moment.")};
+$("#join").onsubmit=async e=>{e.preventDefault();const f=e.target;toast("Joining "+f.ssid.value+"…");if(await post("join",{ssid:f.ssid.value,password:f.password.value,security:f.sec||""},f.querySelector("button"))){f.password.value="";poll()}};
+$("#cfg").oninput=()=>{dirtyC=true;modes()};
+$("#cfg").onsubmit=async e=>{e.preventDefault();const f=e.target,roles={};for(const k of K)roles[k]=f["role_"+k].value;if(await post("config",{scheduler:f.scheduler.value,roles,boost:f.boost.checked,reorder:f.reorder.checked,reinjection:f.reinjection.value},f.querySelector("button.main")))setTimeout(()=>dirtyC=false,7000)};
+$("#hs").oninput=()=>dirtyH=true;
+$("#hs").onsubmit=async e=>{e.preventDefault();const f=e.target;if(!confirm("Restart the hotspot? Every device will disconnect briefly."))return;if(await post("hotspot",{ssid:f.ssid.value,password:f.password.value,band:f.band.value},f.querySelector("button"))){f.password.value="";setTimeout(()=>dirtyH=false,7000)}};
+$$("[data-p]").forEach(b=>b.onclick=()=>{const q={tunnel:"Restart the tunnel? Connections will drop for a few seconds.",reboot:"Reboot the Pi? The hotspot will be gone for about a minute.",off:"Shut down the Pi? You need to unplug it and plug it back in to start it again."}[b.dataset.p];confirm(q)&&post("power",{what:b.dataset.p},b)});
+$("#unlock").onsubmit=async e=>{e.preventDefault();key=e.target.key.value;if(await post("unlock",{},e.target.querySelector("button")))e.target.reset();lock()};
+
+let busy=false;
+async function poll(){if(busy)return;busy=true;try{const c=new AbortController,t=setTimeout(()=>c.abort(),6000);
+  const get=u=>fetch(u,{signal:c.signal}).then(r=>{if(!r.ok)throw Error();return r.json()});
+  const s=await get("/api/state");if(!s.ready)return;
+  if(!H.length||fails||s.last.t-H[H.length-1].t>5)H=await get("/api/history");else if(s.last.t>H[H.length-1].t)H.push(s.last);
+  clearTimeout(t);H=H.slice(-900);S=s;fails=0;render();charts()}catch(e){if(++fails>2){$("#headline").textContent="No answer from the Pi";$("#sub").textContent="Check that this device is still on the hotspot. Retrying…"}if(e instanceof ReferenceError||e instanceof TypeError&&!/fetch|network|load/i.test(e.message))console.error(e)}finally{busy=false}}
+poll();setInterval(()=>document.hidden||poll(),2000);
+</script>
+</body>
+</html>
