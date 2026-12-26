@@ -433,7 +433,8 @@ def sampler():
                          "portal": "700:" in run("ip", "rule")[1], "config": get_config(),
                          "hotspot": hotspot_info(),
                          "throttled": run("vcgencmd", "get_throttled")[1].split("=")[-1]}
-            paths = {p["interface"]: p for p in st.get("paths", [])}
+            # after a phone was replugged its old, closed path stays in the list next to the new one: the working one counts
+            paths = {p["interface"]: p for p in sorted(st.get("paths", []), key=lambda p: {"active": 2, "standby": 1}.get(p.get("state"), 0))}
             now, links, point = time.monotonic(), {}, {"t": round(time.time(), 1), "d": {}, "u": {}, "r": {}}
             up = st.get("session", {}).get("state") == "connected"
             for l in LINKS:

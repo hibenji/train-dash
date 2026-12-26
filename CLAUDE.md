@@ -60,4 +60,5 @@ Open them on the hotspot: http://10.77.0.1 and http://10.77.0.1/flow
   zoomed in, the Pi (`osm.py`) fetches map tiles from OpenFreeMap, which reveals the area looked at. Do not add others or fetch tiles without a zoom.
 - Animation time steps must never be negative (`dt` in `frame()`), or the strands blow up at load.
 - USB: one phone cable gave "Cannot enable. Maybe the USB cable is bad?" on every port. The Pi supplies about 1.2 A for all ports together.
+- After a phone reconnects, `mqvpnctl status` lists its interface twice: the new path and the old one as `closed`. Do not take just the last.
 - When a phone joins or drops, check with `sudo train status` that it returns to the bond.
