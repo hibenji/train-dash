@@ -4,7 +4,7 @@ import glob, gzip, hmac, http.client, json, math, os, re, select, signal, socket
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
-import rail as railmap, record, router as zte, towers as masts
+import osm, rail as railmap, record, router as zte, towers as masts
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONF = "/etc/mqvpn/client-train.conf"
@@ -56,6 +56,7 @@ def write_atomic(path, text, mode=0o600):
 
 rails = railmap.Rail(HERE + "/rail.db")
 towers = masts.Towers(HERE + "/towers.db")
+streets = osm.Osm("/var/lib/train-dash/map.db" if os.geteuid() == 0 else ":memory:")
 box = zte.Router()
 rec = record.Recorder()
 
@@ -660,6 +661,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, rails.blob(int(m[1])) or gzip.compress(b"[]"), more=[("Content-Encoding", "gzip"), ("Cache-Control", "max-age=86400")])
         if m := re.fullmatch(r"/towers/(\d{1,6})", self.path):  # 4G towers, one tile
             return self.send(200, towers.blob(int(m[1])) or gzip.compress(b"[]"), more=[("Content-Encoding", "gzip"), ("Cache-Control", "max-age=86400")])
+        if m := re.fullmatch(r"/osm/(\d{1,2})/(\d{1,5})/(\d{1,5})", self.path):  # detailed map, one tile; may be fetched from the internet
+            b = streets.get(*map(int, m.groups()))
+            if b is None: return self.send(404, {"error": "This part of the map is not available now"})
+            return self.send(200, b, "application/vnd.mapbox-vector-tile", more=[("Cache-Control", "max-age=604800"), *([("Content-Encoding", "gzip")] if b else [])])
         u = urlsplit(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
             if u.path == "/api/journey": return self.send(200, record.journey(int(q["trip"]) if "trip" in q else None, stations=stations))

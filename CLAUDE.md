@@ -24,6 +24,8 @@ Open them on the hotspot: http://10.77.0.1 and http://10.77.0.1/flow
   It downloads whole regions, never our position, and can be resumed. Overpass blocks an address for a while after many big requests.
 - `towers.py`, `towers.db`: where the 4G towers stand (OpenCelliD, CC BY-SA 4.0), made by `tools/build-towers.py <download folder> [token file]`.
   The downloads are in `~/cell-data`. Never print the token. The page gets `/towers/<tile>`, same tiles as `/rail/`.
+- `osm.py`: detailed map tiles, `/osm/<z>/<x>/<y>` (zoom 9 to 14), from OpenFreeMap, kept in `/var/lib/train-dash/map.db` (at most 10 GB, longest unused goes first; nothing new is kept with under 3 GB free).
+  `flow/tiles.js` decodes and draws them from 1100 pixels per degree; below that, or without a connection and nothing kept, the offline map shows. The credit line on the map is required.
 - `tools/mock.py`: fake data server on 127.0.0.1:8931, run from this folder (`FIX=1` gives the GPS a fix). It reads the live state first.
   `tools/trip.json` (a saved answer of the train's `/trip`) is optional and not in Git, because it is a real journey. Without it the mock has no timetable.
 - `tools/test-*.cjs`: browser checks with puppeteer-core. They need Chrome and a real graphics chip, so run them on a laptop.
@@ -54,7 +56,8 @@ Open them on the hotspot: http://10.77.0.1 and http://10.77.0.1/flow
   With 5G beside 4G this is the 4G anchor; the 5G antenna may stand elsewhere. On 5G standalone nothing is looked up.
 - The portal's position is up to 10 s old, so `rail.py` moves on along the track by speed in between.
 - GPS module: u-blox 7 on `/dev/serial/by-id/*u-blox*`, NMEA, once a second. No fix yet as of 26 December 2026.
-- The page must load nothing from the internet and must not send the position anywhere.
+- The page must load nothing from the internet itself, and the position must not be sent anywhere. One exception, chosen by the user on 26 December 2026:
+  zoomed in, the Pi (`osm.py`) fetches map tiles from OpenFreeMap, which reveals the area looked at. Do not add others or fetch tiles without a zoom.
 - Animation time steps must never be negative (`dt` in `frame()`), or the strands blow up at load.
 - USB: one phone cable gave "Cannot enable. Maybe the USB cable is bad?" on every port. The Pi supplies about 1.2 A for all ports together.
 - When a phone joins or drops, check with `sudo train status` that it returns to the bond.

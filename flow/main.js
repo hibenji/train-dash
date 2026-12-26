@@ -231,7 +231,7 @@ function mapCard(geo) {
 function paintMap() {
   mapDue = 0; if ($("#map").hidden || !shown.geo) return;
   const c = $("#mapc"), r = Math.min(2, devicePixelRatio || 1), w = Math.round(c.clientWidth * r), h = Math.round(c.clientHeight * r); if (c.width != w || c.height != h) { c.width = w; c.height = h }
-  const t0 = performance.now(); seen = drawMap(c.getContext("2d", { willReadFrequently: true }), { w, h, k: r, buttons: true }, shown.geo, mapMode, mapView);
+  const t0 = performance.now(); seen = drawMap(c.getContext("2d", { willReadFrequently: true }), { w, h, k: r, buttons: true, detail: true }, shown.geo, mapMode, mapView);
   mapMs = performance.now() - t0; $("#mus").setAttribute("aria-pressed", mapMode == "us"); $("#mfar").setAttribute("aria-pressed", mapMode == "trip"); $("#mtow").setAttribute("aria-pressed", mapMode == "tower");
 }
 const repaint = () => { mapDue ||= requestAnimationFrame(paintMap) }, setMap = (m, v) => { mapMode = m; mapView = v; mapTouched = performance.now(); repaint() };
@@ -239,7 +239,7 @@ const repaint = () => { mapDue ||= requestAnimationFrame(paintMap) }, setMap = (
 const freeMap = (lat, lon, z) => setMap("free", { lat: clamp(lat, 45, 55.6), lon: clamp(lon, 5, 19.2), z });
 function panMap(dx, dy) { if (seen) { freeMap(seen.lat + dy / seen.z, seen.lon - dx / seen.z / Math.cos(seen.lat * Math.PI / 180), seen.z); seen = { ...seen, ...mapView } } }
 function zoomMap(f, x = 0, y = 0) {
-  if (!seen) return; const z = clamp(seen.z * f, 70, 9000), q = 1 / seen.z - 1 / z;
+  if (!seen) return; const z = clamp(seen.z * f, 70, 160000), q = 1 / seen.z - 1 / z;
   // while the map follows the train it keeps following; otherwise the spot under the pointer stays where it is
   if (mapMode == "us") setMap("us", { z }); else freeMap(seen.lat - y * q, seen.lon + x * q / Math.cos(seen.lat * Math.PI / 180), z);
   seen = { ...seen, ...mapView };
