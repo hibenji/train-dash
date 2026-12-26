@@ -68,6 +68,7 @@ label.c{display:grid;grid-template-columns:22px 1fr;gap:0 8px;font-weight:600}la
 .meter{height:8px;border-radius:4px;background:var(--wash);overflow:hidden;margin:12px 0}.meter i{display:block;height:100%;border-radius:4px;background:var(--accent);transition:width .8s}
 .facts{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0 0 4px}.facts div{min-width:0}.facts span{display:block;font-size:12px;color:var(--dim)}.facts.big b{font-size:20px;font-weight:600}
 a.btn{display:inline-flex;align-items:center;border:1px solid var(--axis);border-radius:7px;padding:8px 12px;min-height:40px;color:inherit;text-decoration:none}a.btn:hover{background:var(--wash)}h3{font-size:14px;margin:18px 0 6px}
+.legend.lines i.band{height:12px;vertical-align:-1px;background:var(--dim);opacity:.35}.legend.lines i.band.odd{background:var(--warn);opacity:.75}
 a.flow{color:var(--accent);display:inline-block;margin:0 0 12px}
 </style>
 </head>
@@ -110,7 +111,7 @@ a.flow{color:var(--accent);display:inline-block;margin:0 0 12px}
   <div id="journey" hidden>
     <section><div class="head"><h2>Recorded journey</h2><select id="trips" aria-label="Journey"></select></div>
       <div class="facts big" id="jsum"></div>
-      <h3>Speed</h3><div class="legend lines"><span><i style="background:var(--accent)"></i>Train</span><span><i style="background:var(--dim)"></i>Speed limit</span></div><div class="chart" id="j1"></div>
+      <h3>Speed</h3><div class="legend lines"><span><i style="background:var(--accent)"></i>Train</span><span><i style="background:var(--dim)"></i>Speed limit</span><span><i class="band"></i>Planned stop</span><span><i class="band odd"></i>Other halt</span></div><div class="chart" id="j1" style="height:240px"></div><details id="jh"><summary></summary><div class="scroll"><table><thead><tr><th>Stood still at</th><th>From</th><th>For</th><th>Timetable</th></tr></thead><tbody></tbody></table></div></details>
       <h3>Download, all links together</h3><div class="chart" id="j2" style="height:150px"></div>
       <h3>Mobile signal at the router (higher is better)</h3><div class="legend lines"><span><i style="background:var(--accent)"></i>5G</span><span><i style="background:var(--dim)"></i>4G</span></div><div class="chart" id="j3" style="height:150px"></div></section>
     <section><div class="head"><h2>Saved on the Pi</h2><div class="row"><a class="btn" id="csv1" download>Download this journey</a><a class="btn" href="/api/journey.csv" download>Download everything</a></div></div><p class="dim" id="saved"></p></section>
@@ -247,20 +248,26 @@ function drawTrip(){const L=S?.log||{};$("#saved").textContent=L.error?`Recordin
   if(document.activeElement!=$("#trips"))$("#trips").replaceChildren(...J.trips.map(t=>el("option",{value:t.id,selected:t.id==it.id,textContent:`${t.train}, ${new Date(t.start*1000).toLocaleDateString([],{day:"numeric",month:"short"})}, ${clock(t.start)} to ${clock(t.end)}`})));
   $("#csv1").hidden=false;$("#csv1").href="/api/journey.csv?trip="+it.id;
   $("#jsum").replaceChildren(...[["Distance",s.km!=null?num(s.km)+" km":"–"],["Top speed",s.top!=null?num(s.top)+" km/h":"–"],["Average while moving",s.moving!=null?num(s.moving)+" km/h":"–"],["Of the limit, on average",s.share!=null?num(s.share)+"%":"–"],["Time on 5G",s.five!=null?num(s.five)+"%":"–"],["Towers used",s.towers||"–"],["Fastest download",rate(s.fast)]].map(([a,b])=>row(a,el("b",{textContent:b}))));
+  const hs=(J.halts||[]).map(h=>({...h,label:h.name||(h.planned===false?"Not a stop":"Standing"),odd:h.planned===false}));
+  $("#jh").hidden=!hs.length;const od=hs.filter(h=>h.odd).length;$("#jh summary").textContent=`Stood still ${hs.length} ${hs.length==1?"time":"times"}${od?`, ${od} outside planned stops`:""}`;
+  $("#jh tbody").replaceChildren(...hs.map(h=>el("tr",{},...[h.name||"Between stations",clock(h.start),dur(h.end-h.start),h.odd?"Not a planned stop":h.planned==null?"Unknown":h.due?"Planned for "+clock(new Date(h.due)/1000):"Planned stop"].map(x=>el("td",{textContent:x})))));
   const gap=Math.max(20,J.step*3),x=v=>clock(v),tip=v=>clock(v,1);
-  plot("#j1",P,[["m","Limit","var(--dim)"],["v","Train","var(--accent)"]],{unit:"km/h",x,tip,gap,at:"t",name:"Train speed and speed limit"});
-  plot("#j2",P,[["d","Download","var(--accent)"]],{fmt:rate,short:v=>v>=1e6?+(v/1e6).toFixed(1)+"M":v?num(v/1e3)+"k":"0",floor:1e6,x,tip,gap,at:"t",name:"Download speed",area:1});
-  plot("#j3",P,[["lte","4G","var(--dim)"],["nr","5G","var(--accent)"]],{unit:"dBm",min:-130,max:-60,x,tip,gap,at:"t",name:"Mobile signal strength"})}
+  plot("#j1",P,[["m","Limit","var(--dim)"],["v","Train","var(--accent)"]],{unit:"km/h",x,tip,gap,at:"t",bands:hs,names:1,name:"Train speed, speed limit and stops"});
+  plot("#j2",P,[["d","Download","var(--accent)"]],{fmt:rate,short:v=>v>=1e6?+(v/1e6).toFixed(1)+"M":v?num(v/1e3)+"k":"0",floor:1e6,x,tip,gap,at:"t",bands:hs,name:"Download speed",area:1});
+  plot("#j3",P,[["lte","4G","var(--dim)"],["nr","5G","var(--accent)"]],{unit:"dBm",min:-130,max:-60,x,tip,gap,at:"t",bands:hs,name:"Mobile signal strength"})}
 /* lines over time or distance, with a readout under the pointer */
-function plot(id,P,series,o){const box=$(id),W=box.clientWidth,Ht=box.clientHeight;if(!W||P.length<2)return;const at=o.at||"x",l=56,b=24,top=8,right=10,x0=P[0][at],x1=P[P.length-1][at],fmt=o.fmt||(v=>`${num(v)} ${o.unit}`),short=o.short||(v=>num(v));
+function plot(id,P,series,o){const box=$(id),W=box.clientWidth,Ht=box.clientHeight;if(!W||P.length<2)return;const at=o.at||"x",l=56,b=24,top=o.names&&o.bands?.length?26:8,right=10,x0=P[0][at],x1=P[P.length-1][at],fmt=o.fmt||(v=>`${num(v)} ${o.unit}`),short=o.short||(v=>num(v));
   const lo=o.min??0,hi=o.max??nice(Math.max(o.floor||50,...P.flatMap(p=>series.map(([k])=>p[k]||0)))),x=v=>l+(W-l-right)*(v-x0)/(x1-x0||1),y=v=>Ht-b-(Ht-b-top)*(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo),s=sv("svg",{viewBox:`0 0 ${W} ${Ht}`,role:"img","aria-label":o.name});
+  const wide=o.names?box.meas||(box.meas=document.createElement("canvas").getContext("2d")):null;if(wide)wide.font="12px "+getComputedStyle(box).fontFamily;let used=l-8;
+  for(const h of o.bands||[]){const a=x(h.start),z=Math.max(a+3,x(h.end));s.append(sv("rect",{x:a,y:top,width:z-a,height:Ht-b-top,fill:`var(--${h.odd?"warn":"dim"})`,opacity:h.odd?.3:.16}));
+    if(wide){const w=wide.measureText(h.label).width,m=Math.min(W-right-w,Math.max(l,(a+z-w)/2));if(m>=used+8){s.append(sv("text",{x:m,y:16},h.label));used=m+w}}}
   for(let i=0;i<=2;i++){const v=lo+(hi-lo)*i/2;s.append(sv("line",{x1:l,x2:W-right,y1:y(v),y2:y(v),stroke:`var(--${i?"line":"axis"})`}),sv("text",{x:l-8,y:y(v)+4,"text-anchor":"end"},short(v)))}
   s.append(sv("text",{x:l,y:Ht-5},o.x(x0)),sv("text",{x:l+(W-l-right)/2,y:Ht-5,"text-anchor":"middle"},o.x((x0+x1)/2)),sv("text",{x:W-right,y:Ht-5,"text-anchor":"end"},o.x(x1)));
   for(const[k,,col]of series){const runs=[];let r=null,last=null;for(const p of P){if(p[k]==null||last!=null&&o.gap&&p[at]-last>o.gap)r=null;if(p[k]!=null){if(!r)runs.push(r=[]);r.push(p);last=p[at]}}
     for(const r of runs){const d=r.map(p=>`${x(p[at]).toFixed(1)},${y(p[k]).toFixed(1)}`).join("L");if(o.area)s.append(sv("path",{d:`M${x(r[0][at]).toFixed(1)},${y(lo)}L${d}L${x(r[r.length-1][at]).toFixed(1)},${y(lo)}Z`,fill:col,opacity:.13}));s.append(sv("path",{d:"M"+d,fill:"none",stroke:col,"stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"}))}}
   const hair=sv("line",{y1:top,y2:Ht-b,stroke:"var(--dim)",visibility:"hidden"});s.append(hair);const tip=el("div",{className:"tip"});box.replaceChildren(s,tip);
   const move=cx=>{const p=P.reduce((a,q)=>Math.abs(x(q[at])-cx)<Math.abs(x(a[at])-cx)?q:a),X=x(p[at]);hair.setAttribute("x1",X);hair.setAttribute("x2",X);hair.setAttribute("visibility","visible");
-    tip.replaceChildren(el("span",{className:"dim",textContent:(o.tip||o.x)(p[at])}),...series.filter(([k])=>p[k]!=null).map(([k,n,col])=>el("div",{},el("i",{style:`background:${col}`}),el("b",{textContent:fmt(p[k])}),el("span",{className:"dim",textContent:n}))));tip.style.display="block";const w=tip.offsetWidth;tip.style.left=Math.max(0,X+12+w>W?X-w-12:X+12)+"px"};
+    tip.replaceChildren(el("span",{className:"dim",textContent:(o.tip||o.x)(p[at])}),...(o.bands||[]).filter(h=>p[at]>=h.start-o.gap/6&&p[at]<=h.end+o.gap/6).slice(0,1).map(h=>el("div",{},h.odd?(h.name?"Halt at "+h.name:"Halt outside a planned stop"):h.planned?"Stop: "+h.name:"Standing still")),...series.filter(([k])=>p[k]!=null).map(([k,n,col])=>el("div",{},el("i",{style:`background:${col}`}),el("b",{textContent:fmt(p[k])}),el("span",{className:"dim",textContent:n}))));tip.style.display="block";const w=tip.offsetWidth;tip.style.left=Math.max(0,X+12+w>W?X-w-12:X+12)+"px"};
   box.onpointermove=e=>{box.cx=e.clientX-box.getBoundingClientRect().left;move(box.cx)};box.onpointerleave=()=>{box.cx=null;tip.style.display="none";hair.setAttribute("visibility","hidden")};if(box.cx!=null)move(box.cx)}
 
 /* charts */

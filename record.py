@@ -1,5 +1,5 @@
 """Keeps everything on disk: one row every two seconds, plus each different raw answer from the train and the router."""
-import json, os, shutil, sqlite3, threading, time
+import json, math, os, shutil, sqlite3, threading, time
 
 DIR = "/var/lib/train-dash"
 DB = DIR + "/journey.db"
@@ -90,7 +90,31 @@ def recent(seconds):
              "v": [r["kmh"], r["gps_kmh"]], "p": two(r["lat"], r["lon"]), "g": two(r["gps_lat"], r["gps_lon"]), "m": r["limit_kmh"]} for r in rows]
 
 
-def journey(trip=None, points=600):
+def metres(a, b, c, d): return 111200 * math.hypot(a - c, (b - d) * math.cos(math.radians(a)))
+
+
+def halts(db, start, end, stations):
+    """Every time the train stood still for 20 s or more, and whether that was at a stop of its timetable."""
+    out, cur = [], None
+    for t, v, la, lo in db.execute("SELECT t, kmh, lat, lon FROM sample WHERE t BETWEEN ? AND ? AND kmh IS NOT NULL ORDER BY t", (start, end)):
+        if v >= 3: cur = None; continue
+        if cur and t - cur["end"] < 600: cur["end"] = t  # also across a short hole in the recording
+        else: cur = {"start": t, "end": t, "lat": None, "lon": None}; out.append(cur)
+        if la is not None: cur["lat"], cur["lon"] = la, lo
+    r = db.execute("SELECT data FROM raw WHERE source='trip' AND t BETWEEN ? AND ? ORDER BY t DESC LIMIT 1", (start, end + 60)).fetchone()
+    stops = [(x, *stations[str(x.get("stationEvaNumber"))]) for x in (json.loads(r[0]).get("stops") or [] if r else []) if str(x.get("stationEvaNumber")) in stations]
+    res = []
+    for h in out:
+        if h["end"] - h["start"] < 20: continue
+        h.update(name=None, planned=None if not stops or h["lat"] is None else False, due=None)
+        if h["lat"] is not None and stops:
+            d, x = min(((metres(h["lat"], h["lon"], la, lo), x) for x, la, lo in stops), key=lambda p: p[0])
+            if d < 800: h.update(name=x.get("stationName"), planned=not x.get("cancelled"), due=x.get("scheduledTime"))
+        res.append(h)
+    return res
+
+
+def journey(trip=None, points=600, stations=None):
     """One trip, thinned out for the charts, and the list of all trips."""
     db = setup(); db.row_factory = sqlite3.Row
     try:
@@ -105,7 +129,7 @@ def journey(trip=None, points=600):
         s = db.execute("""SELECT max(kmh) top, avg(CASE WHEN kmh>5 THEN kmh END) moving, sum(kmh)*2/3600 km, avg(CASE WHEN kmh>5 AND limit_kmh>0 THEN 100.0*kmh/limit_kmh END) share,
                avg(CASE WHEN net LIKE '5G%' THEN 100.0 WHEN net IS NOT NULL THEN 0 END) five, count(DISTINCT tower) towers, max(eth0_down+wlan1_down+android_down+iphone_down) fast
                FROM sample WHERE t BETWEEN ? AND ?""", (it["start"], it["end"])).fetchone()
-        return {"trips": trips, "trip": it, "step": step, "points": pts, "sum": dict(s)}
+        return {"trips": trips, "trip": it, "step": step, "points": pts, "sum": dict(s), "halts": halts(db, it["start"], it["end"], stations or {})}
     finally: db.close()
 
 

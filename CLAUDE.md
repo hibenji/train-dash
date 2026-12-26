@@ -28,6 +28,7 @@ Open them on the hotspot: http://10.77.0.1 and http://10.77.0.1/flow
 ## The log
 - `/var/lib/train-dash/journey.db` (SQLite). `sample`: one row every 2 s with position, speed, limit, traffic, delay and loss per link, and mobile signal.
   `raw`: every different answer from the train (`train`, `trip`) and the router (`router`) as JSON. `trip`: one row per train ride.
+- Halts on the Journey tab are worked out from `sample` (under 3 km/h for 20 s) and matched to the timetable within 800 m.
 - Written every 10 s and on shutdown, never deleted. Roughly 60 MB per day; recording stops when less than 1 GB is free.
 - It holds everywhere we have been: do not copy it anywhere without asking.
 

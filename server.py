@@ -648,7 +648,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, rails.blob(int(m[1])) or gzip.compress(b"[]"), more=[("Content-Encoding", "gzip"), ("Cache-Control", "max-age=86400")])
         u = urlsplit(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
-            if u.path == "/api/journey": return self.send(200, record.journey(int(q["trip"]) if "trip" in q else None))
+            if u.path == "/api/journey": return self.send(200, record.journey(int(q["trip"]) if "trip" in q else None, stations=stations))
             if u.path == "/api/journey.csv" and z == "hotspot": return self.export(int(q["trip"]) if "trip" in q else None)
         except (ValueError, sqlite3.Error) as e: return self.send(400, {"error": str(e)})
         self.send(404, {"error": "Not found"})
