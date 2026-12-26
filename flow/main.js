@@ -4,7 +4,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { buildTrain } from "./ice.js";
-import { loadMap, drawMap, nextStop, whenTiles } from "./map.js";
+import { loadMap, apart, drawMap, nextStop, whenTiles } from "./map.js";
 import { buildWorld } from "./world.js";
 import { buildTable, portal, unportal, windowShape, ANCHOR, SCALE } from "./table.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
@@ -200,7 +200,7 @@ function refresh() {
     const n = links.filter(l => l.on).length;
     const pos = p => p ? { lat: p[0], lon: p[1] } : {}, past = h ? H.slice(0, H.indexOf(h) + 1) : H;
     geo = h ? { past: true, train: h.v?.[0] != null ? { name: S.train?.name || "ICE", kmh: h.v[0], ...pos(h.p) } : null, gps: h.v?.[1] != null ? { fix: true, kmh: h.v[1], ...pos(h.g) } : null, rail: h.m ? { limit: h.m } : null } : { train: S.train, gps: S.gps, rail: S.rail };
-    geo.trip = S.trip; geo.trail = past.map(x => x.p || x.g).filter(Boolean);
+    geo.cell = h ? h.c : S.router; geo.trip = S.trip; geo.trail = past.map(x => x.p || x.g).filter(Boolean);
     title = h ? "At " + new Date(h.t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : S.portal ? "Login mode: not bonded" : n > 1 ? `Bonded over ${n} links` : n ? `Online over ${K.map((k, i) => links[i].on && L[k]).filter(Boolean)[0]} only` : "No working link";
     sub = fails > 2 ? "No answer from the Pi. Retrying…" : "";
     const tot = links.reduce((a, l) => a + l.down + l.up, 0), D = (S.devices || []).slice(0, NDEV);
@@ -223,13 +223,16 @@ function mapCard(geo) {
   const on = mapOn && !demo && focus < 0, e = $("#map"); e.hidden = !on; document.body.classList.toggle("maps", on); $("#mapb").setAttribute("aria-pressed", mapOn && !demo); if (!on) return; $("#ml").hidden = !!seen && seen.z < 230;
   loadMap(refresh); const n = nextStop(geo.past ? null : geo.trip); $("#mt").textContent = n?.title || geo.train?.name || "Where we are"; $("#ms").textContent = n?.sub || ""; $("#ms").hidden = !n?.sub;
   $("#mg").textContent = geo.gps?.lat != null ? "Our GPS module" : geo.gps ? "Our GPS module (no signal yet)" : "Our GPS module (not plugged in)";
+  { const c = geo.cell, p = c?.place, a = geo.gps?.lat != null ? geo.gps : geo.train?.lat != null ? geo.train : null, d = p && a && apart(a, p);
+    $("#mw").hidden = !c?.tower; $("#mtow").disabled = !p || !a;
+    if (c?.tower) $("#mwt").textContent = p ? `${c.operator || "4G"} tower ${d != null ? (d < .3 ? "less than 0.3 km away" : `about ${d < 10 ? d.toFixed(1) : Math.round(d)} km away`) : ""}${p.near ? `${d != null ? "," : ""} near ${p.near.name}` : ""}` : `${c.operator || "4G"} tower ${c.tower}: place not known` }
   paintMap();
 }
 function paintMap() {
   mapDue = 0; if ($("#map").hidden || !shown.geo) return;
   const c = $("#mapc"), r = Math.min(2, devicePixelRatio || 1), w = Math.round(c.clientWidth * r), h = Math.round(c.clientHeight * r); if (c.width != w || c.height != h) { c.width = w; c.height = h }
   const t0 = performance.now(); seen = drawMap(c.getContext("2d", { willReadFrequently: true }), { w, h, k: r, buttons: true }, shown.geo, mapMode, mapView);
-  mapMs = performance.now() - t0; $("#mus").setAttribute("aria-pressed", mapMode == "us"); $("#mfar").setAttribute("aria-pressed", mapMode == "trip");
+  mapMs = performance.now() - t0; $("#mus").setAttribute("aria-pressed", mapMode == "us"); $("#mfar").setAttribute("aria-pressed", mapMode == "trip"); $("#mtow").setAttribute("aria-pressed", mapMode == "tower");
 }
 const repaint = () => { mapDue ||= requestAnimationFrame(paintMap) }, setMap = (m, v) => { mapMode = m; mapView = v; mapTouched = performance.now(); repaint() };
 /* moving around in the map: x and y are pixels from its middle */
@@ -248,7 +251,7 @@ function zoomMap(f, x = 0, y = 0) {
   c.addEventListener("wheel", e => { e.preventDefault(); zoomMap(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 33 : 1), -240, 240) * (e.ctrlKey ? .01 : .0022)), ...mid(e)) }, { passive: false });
   c.addEventListener("dblclick", e => zoomMap(2, ...mid(e)));
   c.addEventListener("keydown", e => { const m = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key]; if (m) panMap(...m); else if (e.key == "+" || e.key == "=") zoomMap(1.5); else if (e.key == "-") zoomMap(1 / 1.5); else return; e.preventDefault(); e.stopPropagation() }); }
-$("#min").onclick = () => zoomMap(1.7); $("#mout").onclick = () => zoomMap(1 / 1.7); $("#mus").onclick = () => setMap("us", {}); $("#mfar").onclick = () => setMap("trip", {});
+$("#min").onclick = () => zoomMap(1.7); $("#mout").onclick = () => zoomMap(1 / 1.7); $("#mus").onclick = () => setMap("us", {}); $("#mfar").onclick = () => setMap("trip", {}); $("#mtow").onclick = () => setMap("tower", {});
 $("#mapb").onclick = () => { if (demo) return toast("The map shows your real position. Turn off Demo to see it."); mapOn = !mapOn; if (mapOn && focus >= 0) setFocus(-1); refresh() };
 $("#mbig").onclick = () => { $("#mbig").textContent = $("#map").classList.toggle("big") ? "Smaller" : "Bigger"; refresh() };
 addEventListener("resize", () => refresh());

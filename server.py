@@ -4,7 +4,7 @@ import glob, gzip, hmac, http.client, json, math, os, re, select, signal, socket
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
-import rail as railmap, record, router as zte
+import rail as railmap, record, router as zte, towers as masts
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONF = "/etc/mqvpn/client-train.conf"
@@ -55,6 +55,7 @@ def write_atomic(path, text, mode=0o600):
 
 
 rails = railmap.Rail(HERE + "/rail.db")
+towers = masts.Towers(HERE + "/towers.db")
 box = zte.Router()
 rec = record.Recorder()
 
@@ -362,6 +363,15 @@ def rail_reader():
         time.sleep(1)
 
 
+def tower_place(r):
+    """Where the 4G tower in use stands. 5G standalone numbers its cells differently, so it is not looked up."""
+    if str(r.get("raw_net")).upper() in ("SA", "5G"): return None
+    with lock: o = next((o for o in (state.get(k) or {} for k in ("gps", "train")) if o.get("lat") is not None), None)
+    p = towers.find(r.get("network"), r.get("tower"), o and (o["lat"], o["lon"]))
+    if p: p["near"] = near(p["lat"], p["lon"])
+    return p
+
+
 def router_reader():
     fails = 0
     while True:
@@ -369,6 +379,7 @@ def router_reader():
             raw = box.read(); fails = 0
             rec.raw("router", raw)
             r = {**zte.tidy(raw), "note": box.note}
+            r["place"] = tower_place(r)
         except ValueError:
             fails += 1; r = None
         except Exception as e:
@@ -451,7 +462,8 @@ def sampler():
             prev_t = now
             with lock: point["v"] = [(state.get(k) or {}).get("kmh") for k in ("train", "gps")]
             with lock: point["p"], point["g"] = [[o["lat"], o["lon"]] if o.get("lat") is not None else None for o in (state.get(k) or {} for k in ("train", "gps"))]
-            with lock: point["m"] = (state.get("rail") or {}).get("limit")
+            with lock: point["m"], m = (state.get("rail") or {}).get("limit"), state.get("router") or {}
+            point["c"] = {k: m.get(k) for k in ("tower", "network", "operator", "place")} if m.get("tower") else None
             keep(point, links)
             tot, idle = cpu_times()
             cpu = 100 * (1 - (idle - prev_cpu[1]) / max(1, tot - prev_cpu[0])); prev_cpu = (tot, idle)
@@ -646,6 +658,8 @@ class Handler(BaseHTTPRequestHandler):
             with lock: return self.send(200, list(history))
         if m := re.fullmatch(r"/rail/(\d{1,6})", self.path):  # tracks with speed limits, one tile
             return self.send(200, rails.blob(int(m[1])) or gzip.compress(b"[]"), more=[("Content-Encoding", "gzip"), ("Cache-Control", "max-age=86400")])
+        if m := re.fullmatch(r"/towers/(\d{1,6})", self.path):  # 4G towers, one tile
+            return self.send(200, towers.blob(int(m[1])) or gzip.compress(b"[]"), more=[("Content-Encoding", "gzip"), ("Cache-Control", "max-age=86400")])
         u = urlsplit(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
             if u.path == "/api/journey": return self.send(200, record.journey(int(q["trip"]) if "trip" in q else None, stations=stations))

@@ -22,6 +22,8 @@ Open them on the hotspot: http://10.77.0.1 and http://10.77.0.1/flow
   `tools/build-map.py` makes `map.json` and `stations.tsv` from their downloads.
 - `rail.db`: tracks with speed limits (OpenStreetMap, the data behind OpenRailwayMap, ODbL), made by `tools/build-rail.py <download folder>`.
   It downloads whole regions, never our position, and can be resumed. Overpass blocks an address for a while after many big requests.
+- `towers.py`, `towers.db`: where the 4G towers stand (OpenCelliD, CC BY-SA 4.0), made by `tools/build-towers.py <download folder> [token file]`.
+  The downloads are in `~/cell-data`. Never print the token. The page gets `/towers/<tile>`, same tiles as `/rail/`.
 - `tools/mock.py`: fake data server on 127.0.0.1:8931, run from this folder (`FIX=1` gives the GPS a fix). It reads the live state first.
   `tools/trip.json` (a saved answer of the train's `/trip`) is optional and not in Git, because it is a real journey. Without it the mock has no timetable.
 - `tools/test-*.cjs`: browser checks with puppeteer-core. They need Chrome and a real graphics chip, so run them on a laptop.
@@ -47,6 +49,9 @@ Open them on the hotspot: http://10.77.0.1 and http://10.77.0.1/flow
   Login is SHA256(SHA256(password) + LD) in capitals. Five wrong tries lock it, so a refused password is not tried again until the file changes.
   It allows one login: opening its own page logs us out, and we wait five minutes before we log in again.
   `cell_id`, `lte_pci` and `nr5g_pci` are hexadecimal. Speeds are bytes per second. CQI, MIMO layers and 5G cell ID are always empty.
+- Towers are looked up by network and tower number (`cell_id >> 8`), not by cell: on 26 December 2026 that found 49 of 52 towers in the log, but only 53 of 103 cells.
+  Their places are estimates from where phones heard them, and phones on trains pull them towards the track. Some entries are far off, so anything over 40 km away is dropped.
+  With 5G beside 4G this is the 4G anchor; the 5G antenna may stand elsewhere. On 5G standalone nothing is looked up.
 - The portal's position is up to 10 s old, so `rail.py` moves on along the track by speed in between.
 - GPS module: u-blox 7 on `/dev/serial/by-id/*u-blox*`, NMEA, once a second. No fix yet as of 26 December 2026.
 - The page must load nothing from the internet and must not send the position anywhere.

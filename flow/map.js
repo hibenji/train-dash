@@ -26,20 +26,31 @@ function fetchTiles() {
     }).catch(() => setTimeout(() => tiles.delete(k), 5000)).finally(() => { asking--; fetchTiles() });
   }
 }
+/* 4G towers (OpenCelliD, CC BY-SA), in tiles of the same size: [network, number, lat, lon] */
+const mastTiles = new Map();
+function masts(k) {
+  if (mastTiles.has(k)) return mastTiles.get(k) || [];
+  mastTiles.set(k, null); if (mastTiles.size > 600) mastTiles.delete(mastTiles.keys().next().value);
+  fetch("/towers/" + k).then(r => { if (!r.ok) throw 0; return r.json() }).then(d => { mastTiles.set(k, d); redraw() }).catch(() => setTimeout(() => mastTiles.delete(k), 5000));
+  return [];
+}
 const LIMITS = [[80, "#6d5a35"], [120, "#a37b2c"], [160, "#d79b22"], [200, "#ffc03d"], [999, "#fff0b8"]];
 export function sign(c, x, y, r, v) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = "#fff"; c.fill(); c.lineWidth = r * .24; c.strokeStyle = "#e0202f"; c.beginPath(); c.arc(x, y, r * .88, 0, 7); c.stroke(); c.fillStyle = "#111"; c.font = `700 ${r * (v > 99 ? .74 : .92)}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(v, x, y + r * .06); c.textAlign = "left"; c.textBaseline = "alphabetic" }
-export const TRAIN = "#ff3b4e", GPS = "#35e58a";
-/* c: 2D context, box: where to draw, k: size of text and lines. mode: "us" follows the train, "trip" shows the whole route,
+export const TRAIN = "#ff3b4e", GPS = "#35e58a", TOWER = "#c3a6ff";
+export const apart = (a, b) => Math.hypot((a.lat - b.lat) * 111.2, (a.lon - b.lon) * 111.2 * Math.cos(a.lat * Math.PI / 180)); // km
+/* c: 2D context, box: where to draw, k: size of text and lines. mode: "us" follows the train, "trip" shows the whole route, "tower" the train and its 4G tower,
    "free" shows view.lat, view.lon; view.z is the zoom in pixels per degree. Returns what is shown, or nothing if it could not draw. */
-export function drawMap(c, { x: bx = 0, y: by = 0, w, h, k = 1, buttons }, { train, gps, trail = [], trip, rail, past }, mode = "us", view = {}) {
+export function drawMap(c, { x: bx = 0, y: by = 0, w, h, k = 1, buttons }, { train, gps, trail = [], trip, rail, past, cell }, mode = "us", view = {}) {
   let far = mode == "trip";
-  const stops = (trip?.stops || []).filter(s => s.lat != null), here = train?.lat != null ? train : gps?.lat != null ? gps : null;
+  const stops = (trip?.stops || []).filter(s => s.lat != null), here = train?.lat != null ? train : gps?.lat != null ? gps : null, mast = cell?.place;
+  if (mode == "tower" && !(mast && here)) mode = "us";
   c.save(); c.beginPath(); c.rect(bx, by, w, h); c.clip(); c.fillStyle = "#0d181c"; c.fillRect(bx, by, w, h);
   const note = t => { c.fillStyle = "#93a5a8"; c.font = `${14 * k}px system-ui, sans-serif`; c.textAlign = "center"; c.fillText(t, bx + w / 2, by + h / 2); c.restore() };
   if (!M) return note("Loading map…"); if (!here && mode != "free" && !(far && stops.length)) return note("No position yet");
   let la, lo, s; // centre in degrees, pixels per degree of latitude
   if (mode == "free") { la = view.lat; lo = view.lon; s = view.z * k; far = view.z < 230 }
   else if (far && stops.length > 1) { const A = stops.concat(here || []), a = A.map(p => p.lat), o = A.map(p => p.lon), a0 = Math.min(...a), a1 = Math.max(...a), o0 = Math.min(...o), o1 = Math.max(...o); la = (a0 + a1) / 2; lo = (o0 + o1) / 2; s = Math.min(h * .78 / Math.max(.2, a1 - a0), w * .76 / Math.max(.2, (o1 - o0) * Math.cos(la * Math.PI / 180))) }
+  else if (mode == "tower") { la = (here.lat + mast.lat) / 2; lo = (here.lon + mast.lon) / 2; const q = Math.cos(la * Math.PI / 180); s = Math.min(9000 * k, h * .5 / Math.max(.004, Math.abs(here.lat - mast.lat)), w * .5 / Math.max(.004, Math.abs(here.lon - mast.lon) * q)); far = s / k < 230 }
   else { la = here.lat; lo = here.lon; s = view.z ? view.z * k : Math.max(w, h) / 380 * 520; far = s / k < 230 }
   const cx = Math.cos(la * Math.PI / 180), X = o => bx + w / 2 + (o - lo) * cx * s, Y = a => by + h / 2 - (a - la) * s, x0 = (lo - w / 2 / s / cx) * Q, x1 = (lo + w / 2 / s / cx) * Q, y0 = (la - h / 2 / s) * Q, y1 = (la + h / 2 / s) * Q;
   const trace = L => { c.beginPath(); for (const l of L) { if (l.x1 < x0 || l.x0 > x1 || l.y1 < y0 || l.y0 > y1) continue; const a = l.a; for (let i = 0; i < a.length; i += 2) c[i ? "lineTo" : "moveTo"](X(a[i] / Q), Y(a[i + 1] / Q)) } };
@@ -50,6 +61,8 @@ export function drawMap(c, { x: bx = 0, y: by = 0, w, h, k = 1, buttons }, { tra
     by.forEach((L, n) => { c.beginPath(); for (const g of L) for (let i = 0; i < g.length; i += 2) c[i ? "lineTo" : "moveTo"](X(g[i + 1] / 1e5), Y(g[i] / 1e5)); c.strokeStyle = LIMITS[n][1]; c.lineWidth = (n > 2 ? 2 : 1.5) * k; c.stroke() });
   }
   line(M.border, "#93a5a8", 1.1, [5, 4]);
+  // towers of the network we are on
+  if (!far && cell?.network && (t1 - t0 + 1) * (o1 - o0 + 1) <= 130) { const r = Math.min(3.2, 1 + s / k / 1500) * k; c.beginPath(); for (let i = t0; i <= t1; i++) for (let j = o0; j <= o1; j++) for (const m of masts(i * 1000 + j)) if (m[0] == cell.network && m[1] != cell.tower) { const x = X(m[3]), y = Y(m[2]); c.moveTo(x + r, y); c.arc(x, y, r, 0, 7) } c.fillStyle = "rgba(195,166,255,.6)"; c.fill() }
   // the trip: stops already passed are dim
   const cur = trip?.cur ?? 0, P = stops.map(p => [X(p.lon), Y(p.lat)]), path = (A, col, wd) => { if (A.length < 2) return; c.beginPath(); A.forEach((p, i) => c[i ? "lineTo" : "moveTo"](p[0], p[1])); c.strokeStyle = col; c.lineWidth = wd * k; c.stroke() };
   const n = stops.findIndex(p => p.i >= cur), at = here && [X(here.lon), Y(here.lat)];
@@ -65,6 +78,13 @@ export function drawMap(c, { x: bx = 0, y: by = 0, w, h, k = 1, buttons }, { tra
   stops.forEach((p, i) => { c.beginPath(); c.arc(P[i][0], P[i][1], (p.i == cur ? 4.5 : 3) * k, 0, 7); c.fillStyle = "#0d181c"; c.fill(); c.strokeStyle = p.i < cur ? "#7d8d90" : "#fff"; c.lineWidth = 1.8 * k; c.stroke() });
   [...stops.keys()].sort((a, b) => (stops[b].i == cur) - (stops[a].i == cur) || (b == stops.length - 1) - (a == stops.length - 1) || (/Hbf/.test(stops[b].name)) - (/Hbf/.test(stops[a].name)) || a - b).forEach(i => label(stops[i].name.replace(/ Hbf$/, ""), P[i][0], P[i][1], stops[i].i < cur ? "#a9b8ba" : "#fff", 12, stops[i].i == cur));
   if (mode != "trip") { let m = 0, tries = 0; const most = 5 + w * h / k / k / 16000; for (const [t, o, a, pop] of M.town) { if (m > most || tries > 160) break; if (o < x0 || o > x1 || a < y0 || a > y1 || stops.some(p => Math.abs(p.lat * Q - a) < 60 && Math.abs(p.lon * Q - o) < 90)) continue; tries++; const x = X(o / Q), y = Y(a / Q); if (!free(x, y, x + 1, y + 1)) continue; if (label(t, x, y, "#93a5a8", 11)) { m++; c.beginPath(); c.arc(x, y, 1.8 * k, 0, 7); c.fillStyle = "#93a5a8"; c.fill() } } }
+  // the tower in use: where it probably stands, and a line to it from the train
+  if (mast) { const x = X(mast.lon), y = Y(mast.lat), R = mast.rough / 111200 * s; c.strokeStyle = c.fillStyle = TOWER;
+    if (R > 9 * k) { c.globalAlpha = .13; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill(); c.globalAlpha = 1 }
+    if (at) { c.beginPath(); c.moveTo(...at); c.lineTo(x, y); c.lineWidth = 1.8 * k; c.setLineDash([5 * k, 5 * k]); c.stroke(); c.setLineDash([]) }
+    c.beginPath(); c.moveTo(x - 4 * k, y + 7 * k); c.lineTo(x, y - 4 * k); c.lineTo(x + 4 * k, y + 7 * k); c.moveTo(x - 2.4 * k, y + 3 * k); c.lineTo(x + 2.4 * k, y + 3 * k);
+    for (const r of [4.5, 8]) { c.moveTo(x + r * k * Math.cos(.7), y - 5 * k + r * k * Math.sin(.7)); c.arc(x, y - 5 * k, r * k, .7, -.7, true); c.moveTo(x - r * k * Math.cos(.7), y - 5 * k - r * k * Math.sin(.7)); c.arc(x, y - 5 * k, r * k, Math.PI + .7, Math.PI - .7, true) }
+    c.strokeStyle = "#0d181c"; c.lineWidth = 5 * k; c.stroke(); c.strokeStyle = TOWER; c.lineWidth = 1.9 * k; c.stroke(); c.beginPath(); c.arc(x, y - 5 * k, 2 * k, 0, 7); c.fill() }
   // both positions: a filled dot for the train's own answer, a ring for our module, so you see both even on top of each other
   if (train?.lat != null) { c.beginPath(); c.arc(X(train.lon), Y(train.lat), 5.5 * k, 0, 7); c.fillStyle = TRAIN; c.fill(); c.lineWidth = 1.6 * k; c.strokeStyle = "#fff"; c.stroke() }
   if (gps?.lat != null) { c.beginPath(); c.arc(X(gps.lon), Y(gps.lat), 9.5 * k, 0, 7); c.lineWidth = 2.6 * k; c.strokeStyle = GPS; c.stroke() }

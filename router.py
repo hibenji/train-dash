@@ -78,9 +78,11 @@ def tidy(d):
     """The same values with plain names and numbers, for the page and the log."""
     n = lambda k, lo=-200, hi=200: num(d.get(k), lo, hi)
     kind, cell = d.get("network_type", ""), hexa(d.get("cell_id"))
+    if cell and cell >= 0xFFFFFFF: cell = None  # all ones: the router does not know it
     has5 = kind.upper() in ("ENDC", "SA", "5G", "LTE-NSA", "NSA")
     r = {"net": {"ENDC": "5G", "LTE-NSA": "4G", "SA": "5G standalone", "LTE": "4G", "LTE_A": "4G+"}.get(kind.upper(), kind) or None,
-         "raw_net": kind or None, "operator": d.get("network_provider"), "country": num(d.get("rmcc")), "roaming": d.get("simcard_roam") not in (None, "Home"),
+         "raw_net": kind or None, "operator": d.get("network_provider"), "country": num(d.get("rmcc")),
+         "network": num(d.get("rmcc")) * 1000 + num(d.get("rmnc")) if num(d.get("rmcc")) and num(d.get("rmnc")) is not None else None, "roaming": d.get("simcard_roam") not in (None, "Home"),
          "bars": n("signalbar"), "tower": cell >> 8 if cell else None, "sector": cell & 255 if cell else None, "cell": cell,
          "online": "connected" in d.get("ppp_status", "") and "dis" not in d.get("ppp_status", ""),
          "lte": {"rsrp": n("lte_rsrp", -160, -20), "rsrq": n("lte_rsrq", -50, 20), "snr": n("lte_snr", -40, 60), "pci": hexa(d.get("lte_pci")),

@@ -10,6 +10,7 @@ A Raspberry Pi 4 that joins several internet links on a train into one connectio
 - **Live status:** traffic, delay and loss for every link, plus a speed test through the tunnel.
 - **Train data:** speed, position and next stop from the on-board ICE portal, with an optional USB GPS module.
 - **Track data:** current speed limit, the limits ahead and the next tunnel, from an offline OpenStreetMap extract.
+- **Mobile tower:** which 4G tower the 5G router uses, roughly where it stands and how far away it is, from an offline OpenCelliD extract for Germany and Austria.
 - **Journey log:** one reading every 2 seconds in SQLite, with charts, detected halts and CSV export.
 - **3D view:** the traffic flowing between the links, the Pi and the server, with an offline map.
 - **Settings:** join a Wi-Fi network, change the bonding mode, and manage the hotspot from the browser.
@@ -63,7 +64,7 @@ cd flow && npm install && cd ..
 | Path | Purpose |
 | --- | --- |
 | `server.py` | Web server, API and data collection |
-| `rail.py`, `router.py`, `record.py` | Speed limits, 5G router, journey log |
+| `rail.py`, `router.py`, `towers.py`, `record.py` | Speed limits, 5G router, 4G towers, journey log |
 | `index.html` | Dashboard |
 | `flow.html`, `flow/` | 3D view and offline map |
 | `tools/` | Map data builders, mock server and browser checks |
@@ -73,6 +74,7 @@ cd flow && npm install && cd ..
 ## Data sources
 
 - Tracks and speed limits (`rail.db`): © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)
+- 4G towers (`towers.db`): [OpenCelliD](https://opencellid.org/), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 - Stations (`stations.tsv`): [Trainline EU stations](https://github.com/trainline-eu/stations), ODbL
 - Places (`places.tsv`): [GeoNames](https://www.geonames.org/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - Map (`map.json`): [Natural Earth](https://www.naturalearthdata.com/), public domain
