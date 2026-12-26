@@ -609,7 +609,7 @@ ACTIONS = {"scan": scan, "join": join, "portal": portal, "config": set_config, "
 
 # ---------- web ----------
 PAGES = {"/flow": ("flow.html", "text/html; charset=utf-8"), "/flow.js": ("flow.js", "text/javascript; charset=utf-8"),
-         "/map.json": ("map.json", "application/json")}
+         "/map.json": ("map.json", "application/json"), "/limits.json": ("limits.json", "application/json")}
 home_cache = [0.0, ""]
 
 

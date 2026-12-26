@@ -2,7 +2,8 @@
 """Make rail.db: tracks with their speed limits, from OpenStreetMap (the data behind OpenRailwayMap, ODbL).
 Usage: python3 tools/build-rail.py <download folder>. It fetches whole regions, never the train's position, and can be resumed."""
 import gzip, json, os, re, sqlite3, subprocess, sys, time
-LON, LAT = range(5, 18), range(46, 56)  # Germany, Austria, most of Switzerland and what lies next to them
+# squares of one degree, latitude: (first, last longitude). Austria and Switzerland with what lies next to them, then only Germany
+AREA = {46: (5, 17), 47: (5, 17), 48: (5, 17), 49: (5, 17), 50: (5, 15), 51: (5, 14), 52: (6, 14), 53: (6, 14), 54: (8, 14), 55: (8, 8)}
 API = os.environ.get("OVERPASS", "https://overpass-api.de/api/interpreter")  # it blocks you for a while if you ask too much; overpass.private.coffee also works
 Q = "[out:json][timeout:60];way[railway=rail][!service](%s,%s,%s,%s);out tags geom qt;"
 TILE = 10  # tiles per degree; server.py and flow/map.js use the same number
@@ -44,7 +45,7 @@ def kmh(v):
 
 
 def main():
-    paths = [fetch(la, lo) for la in LAT for lo in LON]
+    paths = [fetch(la, lo) for la, (a, b) in AREA.items() for lo in range(a, b + 1)]
     if os.path.exists("rail.db.new"): os.remove("rail.db.new")
     db = sqlite3.connect("rail.db.new")
     db.execute("CREATE TABLE tile (k INTEGER PRIMARY KEY, z BLOB)")  # k = latitude * 10 * 1000 + longitude * 10

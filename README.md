@@ -73,7 +73,7 @@ cd flow && npm install && cd ..
 
 ## Data sources
 
-- Tracks and speed limits (`rail.db`): © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)
+- Tracks and speed limits (`rail.db`, `limits.json`): © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)
 - Detailed map: [OpenFreeMap](https://openfreemap.org/) © [OpenMapTiles](https://www.openmaptiles.org/), data from [OpenStreetMap](https://www.openstreetmap.org/copyright)
 - 4G towers (`towers.db`): [OpenCelliD](https://opencellid.org/), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 - Stations (`stations.tsv`): [Trainline EU stations](https://github.com/trainline-eu/stations), ODbL

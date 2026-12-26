@@ -28,7 +28,7 @@ class H(BaseHTTPRequestHandler):
                 while 1:
                     v=150+time.time()%40;s.wfile.write(("data: %s\n\n"%json.dumps({"train":dict(R["train"],kmh=v),"gps":dict(R["gps"],kmh=v+1 if R["gps"]["fix"] else None)})).encode());time.sleep(.25)
             except OSError:return
-        p=s.path.split("?")[0]; b=open({"/flow":"flow.html","/flow.js":"flow.js","/map.json":"map.json"}.get(p,"index.html"),"rb").read() if s.path[:5]!="/api/" else json.dumps(h if "history" in s.path else R).encode()
+        p=s.path.split("?")[0]; b=open({"/flow":"flow.html","/flow.js":"flow.js","/map.json":"map.json","/limits.json":"limits.json"}.get(p,"index.html"),"rb").read() if s.path[:5]!="/api/" else json.dumps(h if "history" in s.path else R).encode()
         if s.path[:5]!="/api/" and "tab=" in s.path: b=b.replace(b"poll();setInterval",b"poll().then(()=>show('"+s.path.split("tab=")[1].encode()+b"'));setInterval")
         s.send_response(200);s.send_header("Content-Type",("text/javascript" if p=="/flow.js" else "text/html") if s.path[:5]!="/api/" else "application/json");s.end_headers();s.wfile.write(b)
 ThreadingHTTPServer(("127.0.0.1",8931),H).serve_forever()

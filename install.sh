@@ -1,8 +1,10 @@
 #!/bin/bash
 # Run on the Pi as root from this folder.
 set -e
+# new track data: make the overview for the zoomed out map again, as the owner of this folder
+[ limits.json -nt rail.db ] || sudo -u "#$(stat -c %u .)" python3 tools/build-limits.py
 install -d /opt/train-dash /var/lib/train-dash
-install -m 644 index.html flow.html flow.js places.tsv stations.tsv map.json rail.db towers.db osm.py rail.py towers.py record.py router.py /opt/train-dash/; install -m 755 server.py /opt/train-dash/
+install -m 644 index.html flow.html flow.js places.tsv stations.tsv map.json limits.json rail.db towers.db osm.py rail.py towers.py record.py router.py /opt/train-dash/; install -m 755 server.py /opt/train-dash/
 cat > /etc/systemd/system/train-dash.service <<'X'
 [Unit]
 Description=Train bonding dashboard

@@ -22,6 +22,7 @@ Open them on the hotspot: http://10.77.0.1 and http://10.77.0.1/flow
   `tools/build-map.py` makes `map.json` and `stations.tsv` from their downloads.
 - `rail.db`: tracks with speed limits (OpenStreetMap, the data behind OpenRailwayMap, ODbL), made by `tools/build-rail.py <download folder>`.
   It downloads whole regions, never our position, and can be resumed. Overpass blocks an address for a while after many big requests.
+- `limits.json`: the same speed limits thinned out for the zoomed out map, made from `rail.db` by `tools/build-limits.py`. `install.sh` does that when `rail.db` is newer.
 - `towers.py`, `towers.db`: where the 4G towers stand (OpenCelliD, CC BY-SA 4.0), made by `tools/build-towers.py <download folder> [token file]`.
   The downloads are in `~/cell-data`. Never print the token. The page gets `/towers/<tile>`, same tiles as `/rail/`.
 - `osm.py`: detailed map tiles, `/osm/<z>/<x>/<y>` (zoom 9 to 14), from OpenFreeMap, kept in `/var/lib/train-dash/map.db` (at most 10 GB, longest unused goes first; nothing new is kept with under 3 GB free).

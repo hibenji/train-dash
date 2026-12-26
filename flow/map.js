@@ -1,15 +1,17 @@
 // The map. Zoomed out it is offline: Natural Earth lines and GeoNames towns, served by the Pi. Zoomed in, detail comes from tiles.js.
 import { drawTiles } from "./tiles.js";
 const Q = 2000; // map units per degree
-let M = null, asked = false;
+let M = null, asked = false, wide = null; // wide: all speed limits, thinned out, for when the exact tiles would be too many
 const widths = new Map(); // measuring text is slow, so every name is measured once
 export function loadMap(done) {
   if (asked) return; asked = true;
   fetch("/map.json").then(r => { if (!r.ok) throw 0; return r.json() }).then(d => {
-    for (const k of ["rail", "border", "river", "lake", "coast", "urban"]) d[k] = d[k].map(a => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = 0; i < a.length; i += 2) { if (i) { a[i] += a[i - 2]; a[i + 1] += a[i - 1] } x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]); y0 = Math.min(y0, a[i + 1]); y1 = Math.max(y1, a[i + 1]) } return { a, x0, y0, x1, y1 } });
+    for (const k of ["rail", "border", "river", "lake", "coast", "urban"]) d[k] = unpack(d[k]);
     M = d; done();
   }).catch(() => { asked = false });
+  fetch("/limits.json").then(r => { if (!r.ok) throw 0; return r.json() }).then(d => { wide = d.map(unpack); done() }).catch(() => {}); // the map works without it
 }
+const unpack = L => L.map(a => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = 0; i < a.length; i += 2) { if (i) { a[i] += a[i - 2]; a[i + 1] += a[i - 1] } x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]); y0 = Math.min(y0, a[i + 1]); y1 = Math.max(y1, a[i + 1]) } return { a, x0, y0, x1, y1 } });
 /* tracks with their speed limits (OpenStreetMap, ODbL), in tiles of a tenth of a degree */
 const tiles = new Map(), want = []; let onTile = null, asking = 0, due = 0;
 export const whenTiles = f => { onTile = f };
@@ -59,8 +61,11 @@ export function drawMap(c, { x: bx = 0, y: by = 0, w, h, k = 1, buttons, detail 
   c.lineJoin = c.lineCap = "round"; trace(M.urban); c.fillStyle = "#213036"; c.fill("evenodd"); line(M.river, "#1f5273", 1.3); trace(M.lake); c.fillStyle = "#1f5273"; c.fill("evenodd"); line(M.coast, "#2c6a92", 1.2); line(M.rail, "#4a5d62", far ? .7 : 1.2);
   const fine = detail && s / k >= 1100 ? drawTiles(c, { X, Y, s, k, w, h, west: x0 / Q, east: x1 / Q, south: y0 / Q, north: y1 / Q, lat: la }, redraw) : null, close = fine ? Math.max(1, Math.min(2.2, s / k / 20000)) : 1;
   const t0 = Math.floor((la - h / 2 / s) * 10), t1 = Math.floor((la + h / 2 / s) * 10), o0 = Math.floor((lo - w / 2 / s / cx) * 10), o1 = Math.floor((lo + w / 2 / s / cx) * 10);
-  if (!far && (t1 - t0 + 1) * (o1 - o0 + 1) <= 130) {
-    const by = LIMITS.map(() => []), done = new Set(); for (let i = t0; i <= t1; i++) for (let j = o0; j <= o1; j++) for (const w of tile(i * 1000 + j) || []) if (w.v && !done.has(w.i)) { done.add(w.i); by[LIMITS.findIndex(l => w.v <= l[0])].push(w.g) }
+  const few = !far && (t1 - t0 + 1) * (o1 - o0 + 1) <= 130, got = []; let gaps = !few;
+  if (few) for (let i = t0; i <= t1; i++) for (let j = o0; j <= o1; j++) { const t = tile(i * 1000 + j); if (t) got.push(t); else gaps = true }
+  if (wide && gaps && s / k < 3000) wide.forEach((L, n) => line(L, LIMITS[n][1], Math.max(.6, Math.min(1, s / k / 300)) * (n > 2 ? 2 : 1.4)));
+  if (few) {
+    const by = LIMITS.map(() => []), done = new Set(); for (const t of got) for (const w of t) if (w.v && !done.has(w.i)) { done.add(w.i); by[LIMITS.findIndex(l => w.v <= l[0])].push(w.g) }
     by.forEach((L, n) => { c.beginPath(); for (const g of L) for (let i = 0; i < g.length; i += 2) c[i ? "lineTo" : "moveTo"](X(g[i + 1] / 1e5), Y(g[i] / 1e5)); c.strokeStyle = LIMITS[n][1]; c.lineWidth = (n > 2 ? 2 : 1.5) * close * k; c.stroke() });
   }
   if (!fine?.full) line(M.border, "#93a5a8", 1.1, [5, 4]);

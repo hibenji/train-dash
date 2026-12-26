@@ -220,7 +220,7 @@ whenTiles(() => repaint());
 /* the map card */
 let mapOn = innerWidth >= 1060, mapMode = "us", mapView = {}, seen = null, mapDue = 0, mapMs = 0, mapTouched = -1e9, skip = 0;
 function mapCard(geo) {
-  const on = mapOn && !demo && focus < 0, e = $("#map"); e.hidden = !on; document.body.classList.toggle("maps", on); $("#mapb").setAttribute("aria-pressed", mapOn && !demo); if (!on) return; $("#ml").hidden = !!seen && seen.z < 230;
+  const on = mapOn && !demo && focus < 0, e = $("#map"); e.hidden = !on; document.body.classList.toggle("maps", on); $("#mapb").setAttribute("aria-pressed", mapOn && !demo); if (!on) return;
   loadMap(refresh); const n = nextStop(geo.past ? null : geo.trip); $("#mt").textContent = n?.title || geo.train?.name || "Where we are"; $("#ms").textContent = n?.sub || ""; $("#ms").hidden = !n?.sub;
   $("#mg").textContent = geo.gps?.lat != null ? "Our GPS module" : geo.gps ? "Our GPS module (no signal yet)" : "Our GPS module (not plugged in)";
   { const c = geo.cell, p = c?.place, a = geo.gps?.lat != null ? geo.gps : geo.train?.lat != null ? geo.train : null, d = p && a && apart(a, p);
