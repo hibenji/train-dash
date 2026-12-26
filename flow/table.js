@@ -1,6 +1,6 @@
 // The four-seat table inside the ICE. 1 unit = 10 cm, table top at y = 0, window towards -z, aisle towards +z.
 import * as T from "three";
-import { drawMap, nextStop } from "./map.js";
+import { drawMap, nextStop, sign } from "./map.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 export const SCALE = .118, ANCHOR = new T.Vector3(-13.25, -2.36, 1.01), WIN = new T.Vector3(0, 4.75, -6.3);
 const Y180 = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI);
@@ -126,7 +126,7 @@ export function buildTable({ piModel, COL }) {
     const { x, c, t } = info, W = c.width, a = geo?.train, b = geo?.gps; x.fillStyle = "#101c33"; x.fillRect(0, 0, W, c.height); x.textAlign = "left"; x.fillStyle = "#fff"; x.font = "700 60px system-ui, sans-serif"; x.fillText(a?.name || "ICE", 36, 88, W - 72); x.fillStyle = "#ec0016"; x.fillRect(36, 116, W - 72, 6);
     // like the real screens it alternates: speed, then the map
     if (Date.now() % 20000 > 10000 && (a?.lat != null || b?.lat != null)) { const n = nextStop(geo.past ? null : geo.trip); x.fillStyle = "#fff"; x.font = "600 38px system-ui, sans-serif"; x.fillText(n?.title || "Where we are", 36, 176, W - 72); x.fillStyle = "#a9b8d0"; x.font = "500 32px system-ui, sans-serif"; x.fillText(n?.sub || "", 36, 220, W - 72); drawMap(x, { x: 0, y: 246, w: W, h: 394, k: 2 }, geo); t.needsUpdate = true; return }
-    const row = (y, label, o, none) => { x.fillStyle = "#a9b8d0"; x.font = "500 34px system-ui, sans-serif"; x.fillText(label, 36, y); x.fillStyle = "#fff"; x.font = "700 104px system-ui, sans-serif"; const s = km(o?.kmh); x.fillText(s, 36, y + 108); const w = x.measureText(s).width; x.font = "500 44px system-ui, sans-serif"; x.fillText("km/h", 54 + w, y + 108); x.fillStyle = "#d5deec"; x.font = "500 34px system-ui, sans-serif"; x.fillText(o?.near ? "Near " + o.near.name : none, 36, y + 162, W - 72); if (o?.lat != null) { x.fillStyle = "#a9b8d0"; x.font = "400 30px system-ui, sans-serif"; x.fillText(o.lat.toFixed(4) + ", " + o.lon.toFixed(4), 36, y + 202) } };
+    const row = (y, label, o, none) => { x.fillStyle = "#a9b8d0"; x.font = "500 34px system-ui, sans-serif"; x.fillText(label, 36, y); x.fillStyle = "#fff"; x.font = "700 104px system-ui, sans-serif"; const s = km(o?.kmh); x.fillText(s, 36, y + 108); const w = x.measureText(s).width; x.font = "500 44px system-ui, sans-serif"; x.fillText("km/h", 54 + w, y + 108); x.fillStyle = "#d5deec"; x.font = "500 34px system-ui, sans-serif"; x.fillText(o?.near ? "Near " + o.near.name : none, 36, y + 162, W - 72); if (label == "The train says" && o?.kmh != null && geo.rail?.limit) { const m = geo.rail.limit; sign(x, W - 172, y + 2, 38, m); x.fillStyle = "#fff"; x.font = "600 40px system-ui, sans-serif"; x.fillText(Math.round(100 * o.kmh / m) + "%", W - 122, y + 16) } if (o?.lat != null) { x.fillStyle = "#a9b8d0"; x.font = "400 30px system-ui, sans-serif"; x.fillText(o.lat.toFixed(4) + ", " + o.lon.toFixed(4), 36, y + 202) } };
     row(180, "The train says", a, a ? "" : "No data"); row(420, "Our GPS module", b, b?.fix ? "" : b ? "No satellites yet" : "Not plugged in"); t.needsUpdate = true;
   }
   function draw(shown, names) {

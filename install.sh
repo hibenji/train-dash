@@ -2,7 +2,7 @@
 # Run on the Pi as root from this folder.
 set -e
 install -d /opt/train-dash /var/lib/train-dash
-install -m 644 index.html flow.html flow.js places.tsv stations.tsv map.json /opt/train-dash/; install -m 755 server.py /opt/train-dash/
+install -m 644 index.html flow.html flow.js places.tsv stations.tsv map.json rail.db rail.py record.py router.py /opt/train-dash/; install -m 755 server.py /opt/train-dash/
 cat > /etc/systemd/system/train-dash.service <<'X'
 [Unit]
 Description=Train bonding dashboard

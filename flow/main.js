@@ -4,7 +4,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { buildTrain } from "./ice.js";
-import { loadMap, drawMap, nextStop } from "./map.js";
+import { loadMap, drawMap, nextStop, whenTiles } from "./map.js";
 import { buildWorld } from "./world.js";
 import { buildTable, portal, unportal, windowShape, ANCHOR, SCALE } from "./table.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
@@ -192,14 +192,14 @@ function demoLinks() {
 }
 function refresh() {
   let links, title, sub, geo, devices = [];
-  if (demo) { links = demoLinks(); devices = [{ name: "Laptop" }, { name: "Laptop 2" }].map((d, i) => ({ ...d, rate: [3e7, 2e7][i] })); title = "Demo traffic"; sub = "Made-up numbers. Turn off Demo to see your own."; const v = 180 + 24 * Math.sin(performance.now() / 9000); geo = { train: { name: "ICE", kmh: v }, gps: { fix: true, kmh: v + Math.sin(performance.now() / 700) } } }
+  if (demo) { links = demoLinks(); devices = [{ name: "Laptop" }, { name: "Laptop 2" }].map((d, i) => ({ ...d, rate: [3e7, 2e7][i] })); title = "Demo traffic"; sub = "Made-up numbers. Turn off Demo to see your own."; const v = 180 + 24 * Math.sin(performance.now() / 9000); geo = { train: { name: "ICE", kmh: v }, gps: { fix: true, kmh: v + Math.sin(performance.now() / 700) }, rail: { limit: 230, next: { limit: 160, km: 7.4 } } } }
   else if (!S) return;
   else {
     const h = view != null && H.length ? H[Math.round(view * (H.length - 1))] : null;
     links = K.map(k => { const l = S.links[k]; return h ? { down: h.d[k], up: h.u[k], rtt: h.r[k], on: h.r[k] != null, loss: 0, why: "Not in use" } : { down: l.down, up: l.up, rtt: l.rtt, on: l.path == "active" || l.path == "standby", loss: l.loss || 0, why: why(k, l) } });
     const n = links.filter(l => l.on).length;
     const pos = p => p ? { lat: p[0], lon: p[1] } : {}, past = h ? H.slice(0, H.indexOf(h) + 1) : H;
-    geo = h ? { past: true, train: h.v?.[0] != null ? { name: S.train?.name || "ICE", kmh: h.v[0], ...pos(h.p) } : null, gps: h.v?.[1] != null ? { fix: true, kmh: h.v[1], ...pos(h.g) } : null } : { train: S.train, gps: S.gps };
+    geo = h ? { past: true, train: h.v?.[0] != null ? { name: S.train?.name || "ICE", kmh: h.v[0], ...pos(h.p) } : null, gps: h.v?.[1] != null ? { fix: true, kmh: h.v[1], ...pos(h.g) } : null, rail: h.m ? { limit: h.m } : null } : { train: S.train, gps: S.gps, rail: S.rail };
     geo.trip = S.trip; geo.trail = past.map(x => x.p || x.g).filter(Boolean);
     title = h ? "At " + new Date(h.t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : S.portal ? "Login mode: not bonded" : n > 1 ? `Bonded over ${n} links` : n ? `Online over ${K.map((k, i) => links[i].on && L[k]).filter(Boolean)[0]} only` : "No working link";
     sub = fails > 2 ? "No answer from the Pi. Retrying…" : "";
@@ -216,10 +216,11 @@ function refresh() {
   links.forEach((l, i) => { chips[i].val.textContent = l.on ? rate(l.down) : l.why; chips[i].b.classList.toggle("off", !l.on) });
   panel();
 }
+whenTiles(() => repaint());
 /* the map card */
 let mapOn = innerWidth >= 1060, mapMode = "us", mapView = {}, seen = null, mapDue = 0, mapMs = 0, mapTouched = -1e9, skip = 0;
 function mapCard(geo) {
-  const on = mapOn && !demo && focus < 0, e = $("#map"); e.hidden = !on; document.body.classList.toggle("maps", on); $("#mapb").setAttribute("aria-pressed", mapOn && !demo); if (!on) return;
+  const on = mapOn && !demo && focus < 0, e = $("#map"); e.hidden = !on; document.body.classList.toggle("maps", on); $("#mapb").setAttribute("aria-pressed", mapOn && !demo); if (!on) return; $("#ml").hidden = !!seen && seen.z < 230;
   loadMap(refresh); const n = nextStop(geo.past ? null : geo.trip); $("#mt").textContent = n?.title || geo.train?.name || "Where we are"; $("#ms").textContent = n?.sub || ""; $("#ms").hidden = !n?.sub;
   $("#mg").textContent = geo.gps?.lat != null ? "Our GPS module" : geo.gps ? "Our GPS module (no signal yet)" : "Our GPS module (not plugged in)";
   paintMap();
@@ -252,11 +253,14 @@ $("#mapb").onclick = () => { if (demo) return toast("The map shows your real pos
 $("#mbig").onclick = () => { $("#mbig").textContent = $("#map").classList.toggle("big") ? "Smaller" : "Bigger"; refresh() };
 addEventListener("resize", () => refresh());
 const kmh = v => v == null ? "–" : Math.round(v) + " km/h";
-function whereAreWe({ train: a, gps: b, past }) { // both answers side by side: the train's portal and our own GPS module
+function whereAreWe({ train: a, gps: b, rail: r, past }) { // both answers side by side: the train's portal and our own GPS module
   $("#where").hidden = !a && !b;
   const put = (i, o, none) => { const at = o?.lat != null; $("#v" + i).textContent = kmh(o?.kmh); $("#n" + i).textContent = o?.near ? "Near " + o.near.name : none; $("#c" + i).textContent = at ? o.lat.toFixed(4) + ", " + o.lon.toFixed(4) : "" };
   put(0, a, a || past ? "" : "Not on a train's Wi-Fi"); put(1, b, past || b?.fix ? "" : b ? b.heard ? `Finding satellites (${b.heard} heard)` : "No satellite signal yet" : "Not plugged in");
-  const v = a?.kmh ?? b?.kmh; train.sign((a?.name || "ICE") + (v == null ? "" : "  " + kmh(v)));
+  const v = a?.kmh ?? b?.kmh, m = r?.limit && v != null ? r.limit : null, pc = m && Math.round(100 * v / m);
+  $("#lim").hidden = $("#meter").hidden = !m; if (m) { $("#sign").textContent = m; $("#share").textContent = `${pc}% of the limit`; $("#meter i").style.width = Math.min(100, pc) + "%" }
+  $("#next").textContent = r?.tunnel ? "In " + (r.tunnel === 1 ? "a tunnel" : r.tunnel) : r?.next ? `${r.next.limit} km/h ${r.next.km ? "in " + r.next.km + " km" : "now"}` : "";
+  train.sign((a?.name || "ICE") + (v == null ? "" : "  " + kmh(v)));
 }
 async function poll() {
   if (document.hidden) return;
@@ -276,7 +280,7 @@ let es = null;
 function listen() {
   if (document.hidden) { es?.close(); es = null; return } if (es) return;
   es = new EventSource("/api/live");
-  es.onmessage = e => { if (!S) return; const d = JSON.parse(e.data); S.train = d.train; S.gps = d.gps; if (demo || view != null || !shown.geo) return; Object.assign(shown.geo, d); whereAreWe(shown.geo); mapCard(shown.geo); if (!flight) table.drawInfo(shown.geo) };
+  es.onmessage = e => { if (!S) return; const d = JSON.parse(e.data); S.train = d.train; S.gps = d.gps; S.rail = d.rail; if (demo || view != null || !shown.geo) return; Object.assign(shown.geo, d); whereAreWe(shown.geo); mapCard(shown.geo); if (!flight) table.drawInfo(shown.geo) };
   es.onerror = () => { if (es?.readyState == 2) { es = null; setTimeout(listen, 5000) } };
 }
 document.addEventListener("visibilitychange", listen);

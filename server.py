@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Train bonding dashboard. Standard library only; runs as root on the Pi."""
-import glob, hmac, http.client, json, math, os, re, select, socket, ssl, struct, subprocess, threading, time, tty
+import glob, gzip, hmac, http.client, json, math, os, re, select, signal, socket, sqlite3, ssl, struct, subprocess, threading, time, tty
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+import rail as railmap, record, router as zte
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONF = "/etc/mqvpn/client-train.conf"
@@ -50,6 +52,11 @@ def write_atomic(path, text, mode=0o600):
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)
+
+
+rails = railmap.Rail(HERE + "/rail.db")
+box = zte.Router()
+rec = record.Recorder()
 
 
 def nm_split(line):
@@ -310,16 +317,19 @@ def train_reader():
                 if ip and not re.match(r"(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.", ip): ip = None
             if ip:
                 d = on_board(ip, "status")
+                rec.raw("train", d, ("serverTime",))
                 num = lambda k: float(d[k]) if isinstance(d.get(k), (int, float)) else None
                 la, lo, v = num("latitude"), num("longitude"), num("speed")
                 valid = d.get("gpsStatus") == "VALID" and la is not None and lo is not None and abs(la) <= 90 and abs(lo) <= 180
                 name = " ".join(str(d[k])[:8] for k in ("trainType", "vzn") if d.get(k))
-                publish("train", {"name": name, "kmh": v, "fix": valid, "lat": la if valid else None,
+                publish("train", {"name": name, "kmh": v, "fix": valid, "internet": str(d["internet"])[:20] if d.get("internet") else None, "lat": la if valid else None,
                                   "lon": lo if valid else None, "near": near(la, lo) if valid else None})
                 good, wait = time.monotonic(), 1  # the portal itself has new values about every 10 s
                 if good - asked > 20:
                     asked = good
-                    try: trip = trip_info(on_board(ip, "trip"))
+                    try:
+                        raw = on_board(ip, "trip"); trip = trip_info(raw)
+                        if trip: rec.raw("trip", raw)
                     except (ValueError, TypeError, AttributeError): trip = None
                     if trip:
                         with lock: state["trip"] = trip
@@ -332,6 +342,65 @@ def train_reader():
             publish("train", None)
             with lock: state["trip"] = None
         time.sleep(wait)
+
+
+def rail_reader():
+    """Speed limit of the track we are on. The portal has a new position only every 10 s, so in between we move on by speed."""
+    old, at = None, 0
+    while True:
+        try:
+            with lock: a, b = state.get("gps") or {}, state.get("train") or {}
+            o = a if a.get("lat") is not None else b
+            if o.get("lat") is None:
+                old = None; rails.last, rails.ahead = None, []; publish("rail", None)
+            else:
+                pos, now = (o["lat"], o["lon"]), time.monotonic()
+                if pos != old: old, at = pos, now; rails.move(*pos)
+                v = o.get("kmh") or 0
+                publish("rail", rails.info(v / 3.6 * min(now - at, 15) if v > 3 else 0))
+        except Exception as e: print("rail:", repr(e), flush=True)
+        time.sleep(1)
+
+
+def router_reader():
+    fails = 0
+    while True:
+        try:
+            raw = box.read(); fails = 0
+            rec.raw("router", raw)
+            r = {**zte.tidy(raw), "note": box.note}
+        except ValueError:
+            fails += 1; r = None
+        except Exception as e:
+            fails += 1; r = None; print("router:", repr(e), flush=True)
+        if r or fails > 3:
+            with lock: state["router"] = r
+        time.sleep(4 if fails < 4 else 15)
+
+
+def late(trip):
+    """Name of the next stop and the delay there in minutes."""
+    s = next((x for x in (trip or {}).get("stops", ()) if x["i"] == trip["cur"]), None)
+    if not s: return None, None
+    try:
+        p = [time.mktime(time.strptime(s[k][:19], "%Y-%m-%dT%H:%M:%S")) for k in ("t", "plan")]
+        return s["name"], round((p[0] - p[1]) / 60)
+    except (TypeError, ValueError): return s["name"], None
+
+
+def keep(point, links):
+    """One row for the log."""
+    g = lambda k: state.get(k) or {}
+    with lock: t, b, r, m, w, trip = g("train"), g("gps"), g("rail"), g("router"), g("wifi"), state.get("trip")
+    stop, delay = late(trip); l4, l5 = m.get("lte") or {}, m.get("nr") or {}
+    row = {"t": point["t"], "clock_ok": int(os.path.exists("/run/systemd/timesync/synchronized")), "train": t.get("name") or None, "lat": t.get("lat"), "lon": t.get("lon"), "kmh": t.get("kmh"),
+           "limit_kmh": r.get("limit"), "line": r.get("line"), "tunnel": (r["tunnel"] if isinstance(r["tunnel"], str) else "yes") if r.get("tunnel") else None,
+           "next_stop": stop, "late_min": delay, "gps_lat": b.get("lat"), "gps_lon": b.get("lon"), "gps_kmh": b.get("kmh"), "gps_alt": b.get("alt"), "gps_sats": b.get("sats"),
+           "train_internet": t.get("internet"), "wifi_dbm": w.get("signal"), "net": m.get("net"), "operator": m.get("operator"), "bars": m.get("bars"), "tower": m.get("tower"), "cell": m.get("cell"),
+           "lte_rsrp": l4.get("rsrp"), "lte_rsrq": l4.get("rsrq"), "lte_snr": l4.get("snr"), "lte_bands": "+".join("B%d" % x["band"] for x in l4.get("bands", ())) or None,
+           "nr_rsrp": l5.get("rsrp"), "nr_rsrq": l5.get("rsrq"), "nr_snr": l5.get("snr"), "nr_band": l5.get("band"), "router_temp": m.get("temp")}
+    for l in LINKS: row.update({l + "_down": round(links[l]["down"]), l + "_up": round(links[l]["up"]), l + "_rtt": links[l]["rtt"], l + "_loss": links[l]["loss"]})
+    rec.sample(row)
 
 
 def cpu_times():
@@ -382,13 +451,15 @@ def sampler():
             prev_t = now
             with lock: point["v"] = [(state.get(k) or {}).get("kmh") for k in ("train", "gps")]
             with lock: point["p"], point["g"] = [[o["lat"], o["lon"]] if o.get("lat") is not None else None for o in (state.get(k) or {} for k in ("train", "gps"))]
+            with lock: point["m"] = (state.get("rail") or {}).get("limit")
+            keep(point, links)
             tot, idle = cpu_times()
             cpu = 100 * (1 - (idle - prev_cpu[1]) / max(1, tot - prev_cpu[0])); prev_cpu = (tot, idle)
             mem = dict(re.findall(r"(\w+):\s+(\d+)", read("/proc/meminfo")))
             for e in ("server",): st.get(e, {}).pop("authenticated", None)
             with lock:
                 state.update(extra)
-                state.update({"ready": True, "links": links, "usage_since": usage["since"], "speed": dict(speed),
+                state.update({"ready": True, "links": links, "usage_since": usage["since"], "speed": dict(speed), "log": rec.status,
                     "session": st.get("session", {}), "server": st.get("server", {}), "tunnel": st.get("tunnel", {}),
                     "traffic": st.get("traffic", {}), "multipath": st.get("multipath", {}),
                     "negotiated": st.get("negotiated", {}),
@@ -550,10 +621,10 @@ class Handler(BaseHTTPRequestHandler):
         if local == home_ip() and host in (local, "bonding", "bonding.home", "bonding.local"): return "home"
         return None
 
-    def send(self, code, body, ctype="application/json"):
+    def send(self, code, body, ctype="application/json", more=()):
         if not isinstance(body, bytes): body = json.dumps(body).encode()
         self.send_response(code)
-        for k, v in (("Content-Type", ctype), ("Content-Length", str(len(body))), ("Cache-Control", "no-store"),
+        for k, v in (("Content-Type", ctype), ("Content-Length", str(len(body))), *(more or [("Cache-Control", "no-store")]),
                      ("X-Frame-Options", "DENY"), ("X-Content-Type-Options", "nosniff"),
                      ("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src data:")):
             self.send_header(k, v)
@@ -573,7 +644,28 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/live": return self.live()
         if self.path == "/api/history":
             with lock: return self.send(200, list(history))
+        if m := re.fullmatch(r"/rail/(\d{1,6})", self.path):  # tracks with speed limits, one tile
+            return self.send(200, rails.blob(int(m[1])) or gzip.compress(b"[]"), more=[("Content-Encoding", "gzip"), ("Cache-Control", "max-age=86400")])
+        u = urlsplit(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        try:
+            if u.path == "/api/journey": return self.send(200, record.journey(int(q["trip"]) if "trip" in q else None))
+            if u.path == "/api/journey.csv" and z == "hotspot": return self.export(int(q["trip"]) if "trip" in q else None)
+        except (ValueError, sqlite3.Error) as e: return self.send(400, {"error": str(e)})
         self.send(404, {"error": "Not found"})
+
+    def export(self, trip):
+        """The whole log, or one trip, as a table for a spreadsheet."""
+        rec.flush()
+        it = next((x for x in record.journey(trip, 1)["trips"] if x["id"] == trip), None) if trip is not None else {"train": "all", "start": 0, "end": 1e12}
+        if not it: return self.send(404, {"error": "Not found"})
+        self.send_response(200); self.close_connection = True
+        name = "journey-%s.csv" % (re.sub(r"\W+", "-", it["train"]) + time.strftime("-%Y-%m-%d", time.localtime(it["start"])) if it["start"] else "all")
+        for k, v in (("Content-Type", "text/csv; charset=utf-8"), ("Content-Disposition", 'attachment; filename="%s"' % name), ("Cache-Control", "no-store")): self.send_header(k, v)
+        self.end_headers(); part = []
+        for l in record.table(it["start"], it["end"]):
+            part.append(l)
+            if len(part) > 500: self.wfile.write("".join(part).encode()); part = []
+        self.wfile.write("".join(part).encode())
 
     def live(self):
         """Server-sent events: push speed and position the moment they change."""
@@ -591,7 +683,7 @@ class Handler(BaseHTTPRequestHandler):
                 with news:
                     if live["n"] == seen: news.wait(10)
                     fresh, seen = live["n"] != seen, live["n"]
-                    data = json.dumps({"train": state.get("train"), "gps": state.get("gps")})
+                    data = json.dumps({"train": state.get("train"), "gps": state.get("gps"), "rail": state.get("rail")})
                 self.wfile.write(("data: %s\n\n" % data if fresh else ": still here\n\n").encode())
         except OSError:
             pass  # the page was closed
@@ -620,6 +712,10 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     load_places()
-    for f in (sampler, slow_sampler, gps_reader, train_reader): threading.Thread(target=f, daemon=True).start()
+    history.extend(record.recent(history.maxlen * STEP))
+    def stop(*_):  # systemd stops us: save what is still in memory
+        rec.flush(); write_atomic(USAGE, json.dumps(usage)); os._exit(0)
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=stop).start())
+    for f in (sampler, slow_sampler, gps_reader, train_reader, rail_reader, router_reader, rec.loop): threading.Thread(target=f, daemon=True).start()
     ThreadingHTTPServer.daemon_threads = True
     ThreadingHTTPServer(("0.0.0.0", 80), Handler).serve_forever()

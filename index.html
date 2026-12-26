@@ -63,6 +63,11 @@ label.c{display:grid;grid-template-columns:22px 1fr;gap:0 8px;font-weight:600}la
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--page);padding:10px 16px;border-radius:8px;max-width:calc(100% - 32px);display:none;z-index:9}
 [hidden]{display:none!important}
 @media (max-width:720px){.link{grid-template-columns:repeat(3,1fr)}.name{grid-column:1/-1}.totals{gap:12px 28px}}
+.ride{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center}.ride b.v{font-size:34px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.ride b.v small{font-size:16px;font-weight:400;color:var(--dim)}
+.sign{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#fff;border:6px solid #d5202e;color:#111;font-weight:700;font-size:17px;grid-row:span 2}
+.meter{height:8px;border-radius:4px;background:var(--wash);overflow:hidden;margin:12px 0}.meter i{display:block;height:100%;border-radius:4px;background:var(--accent);transition:width .8s}
+.facts{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0 0 4px}.facts div{min-width:0}.facts span{display:block;font-size:12px;color:var(--dim)}.facts.big b{font-size:20px;font-weight:600}
+a.btn{display:inline-flex;align-items:center;border:1px solid var(--axis);border-radius:7px;padding:8px 12px;min-height:40px;color:inherit;text-decoration:none}a.btn:hover{background:var(--wash)}h3{font-size:14px;margin:18px 0 6px}
 a.flow{color:var(--accent);display:inline-block;margin:0 0 12px}
 </style>
 </head>
@@ -77,12 +82,18 @@ a.flow{color:var(--accent);display:inline-block;margin:0 0 12px}
     <div><b id="tused">–</b><span class="dim small" id="tsince">Data used</span></div>
   </div>
   <a class="flow" href="/flow">Open the 3D traffic view</a>
-  <nav role="tablist"><button role="tab" data-tab="status" aria-selected="true">Status</button><button role="tab" data-tab="stats" aria-selected="false">Statistics</button><button role="tab" data-tab="settings" aria-selected="false">Settings</button></nav>
+  <nav role="tablist"><button role="tab" data-tab="status" aria-selected="true">Status</button><button role="tab" data-tab="journey" aria-selected="false">Journey</button><button role="tab" data-tab="stats" aria-selected="false">Statistics</button><button role="tab" data-tab="settings" aria-selected="false">Settings</button></nav>
 </header>
 <main>
   <section class="note" id="note"><p id="notetext"></p><button class="main" id="notebtn"></button></section>
 
   <div id="status">
+    <section id="ride" hidden>
+      <div class="head"><h2 id="rname"></h2><span class="dim small" id="rwhere"></span></div>
+      <div class="ride"><span class="sign" id="rsign"></span><b class="v" id="rv"></b><span class="dim" id="rshare"></span></div>
+      <div class="meter" id="rmeter"><i></i></div><div class="facts" id="rfacts"></div>
+      <div id="rahead"><h3>Speed limit on the next <span id="rkm"></span> km</h3><div class="chart" id="c3" style="height:120px"></div></div>
+    </section>
     <section><div id="links"></div></section>
     <section>
       <div class="head"><h2 id="ctitle">Download by link</h2>
@@ -96,8 +107,18 @@ a.flow{color:var(--accent);display:inline-block;margin:0 0 12px}
     <section><div class="head"><h2>Speed test</h2><button id="speed">Test download speed</button></div><p id="speedres" class="dim">Downloads through the tunnel for 8 seconds, up to 100 MB.</p></section>
   </div>
 
+  <div id="journey" hidden>
+    <section><div class="head"><h2>Recorded journey</h2><select id="trips" aria-label="Journey"></select></div>
+      <div class="facts big" id="jsum"></div>
+      <h3>Speed</h3><div class="legend lines"><span><i style="background:var(--accent)"></i>Train</span><span><i style="background:var(--dim)"></i>Speed limit</span></div><div class="chart" id="j1"></div>
+      <h3>Download, all links together</h3><div class="chart" id="j2" style="height:150px"></div>
+      <h3>Mobile signal at the router (higher is better)</h3><div class="legend lines"><span><i style="background:var(--accent)"></i>5G</span><span><i style="background:var(--dim)"></i>4G</span></div><div class="chart" id="j3" style="height:150px"></div></section>
+    <section><div class="head"><h2>Saved on the Pi</h2><div class="row"><a class="btn" id="csv1" download>Download this journey</a><a class="btn" href="/api/journey.csv" download>Download everything</a></div></div><p class="dim" id="saved"></p></section>
+  </div>
+
   <div id="stats" hidden>
     <div class="cols">
+      <section><div class="head"><h2>5G router</h2></div><dl id="router"></dl><div class="scroll" id="rtabs"></div></section>
       <section><div class="head"><h2>Data used</h2><button id="reset">Reset counters</button></div><div class="scroll"><table><thead><tr><th>Link</th><th>Down</th><th>Up</th><th>Total</th></tr></thead><tbody id="used"></tbody></table></div></section>
       <section><div class="head"><h2>Hotspot devices</h2></div><div class="scroll"><table id="devs"></table></div></section>
       <section><div class="head"><h2>Tunnel</h2></div><dl id="tunnel"></dl></section>
@@ -143,7 +164,7 @@ const sig=d=>d==null?"–":(d>=-60?"Strong":d>=-72?"Fair":"Weak")+` (${d} dBm)`;
 function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(t.h);t.h=setTimeout(()=>t.style.display="none",5000)}
 async function post(a,d={},btn){if(btn)btn.disabled=true;try{const r=await fetch("/api/"+a,{method:"POST",headers:{"X-Train":"1","Content-Type":"application/json"},body:JSON.stringify({...d,key})});const j=await r.json();
   if(r.status==401){key="";lock();show("settings")}if(!r.ok)throw Error(j.error);if(j.ok)toast(j.ok);return j}catch(e){toast(e instanceof TypeError?"No answer from the Pi. Check that you are on the hotspot.":e.message);return null}finally{if(btn)btn.disabled=false}}
-function show(t){for(const b of $$("nav button"))b.setAttribute("aria-selected",b.dataset.tab==t);for(const i of["status","stats","settings"])$("#"+i).hidden=i!=t;if(t=="status")charts()}
+function show(t){for(const b of $$("nav button"))b.setAttribute("aria-selected",b.dataset.tab==t);for(const i of["status","journey","stats","settings"])$("#"+i).hidden=i!=t;if(t=="status"){ride();charts()}if(t=="journey")loadTrip()}
 $$("nav button").forEach(b=>b.onclick=()=>show(b.dataset.tab));
 function lock(){$("#lockbox").classList.toggle("show",S?.zone=="home"&&!key)}
 
@@ -176,6 +197,7 @@ function render(){
   const dls=(id,o)=>$(id).replaceChildren(...Object.entries(o).flatMap(([a,b])=>[el("dt",{textContent:a}),el("dd",{textContent:b??"–"})]));
   const t=S.traffic,h=S.hybrid||{},r=S.reorder||{};
   dls("#tunnel",{"State":S.session.state||"stopped","Server":S.server.host?`${S.server.host}:${S.server.port}`:"–","Address":S.tunnel.ipv4,"Packet size":S.tunnel.mtu?S.tunnel.mtu+" bytes":"–","Mode":S.multipath.scheduler?.applied,"Reconnects":S.session.reconnect_count,"Received / sent":`${size(t.rx_bytes)} / ${size(t.tx_bytes)}`,"Datagrams lost":`${t.dgram_lost??0} of ${t.dgram_sent??0}`,"Boosted TCP connections":`${h.tcp_flows_active??0} now, ${h.tcp_flows_total??0} total`,"Reordered packets":`${r.gap_filled??0} fixed, ${r.gap_timeout??0} given up`});
+  router();ride();
   const y=S.system||{},th=parseInt(S.throttled||"0",16);
   dls("#pi",{"Temperature":y.temp+" °C","Processor":y.cpu+"%","Memory":y.mem+"%","Power":th&1?"Too weak right now":th&0x10000?"Was too weak since boot":"Good","Running for":dur(y.uptime),"Wi-Fi signal":sig(S.wifi?.signal)});
   const ev=[];const live={};for(const e of S.events||[]){const d=e.data||{},k=d.interface;let m=null;
@@ -193,6 +215,53 @@ function fillCfg(c){const f=$("#cfg");f.scheduler.value=c.scheduler;f.boost.chec
   if(!$("#roles").children.length)$("#roles").append(...K.map(k=>el("label",{className:"role"},el("b",{textContent:L[k]}),el("select",{name:"role_"+k},el("option",{value:"on",textContent:"Use"}),el("option",{value:"backup",textContent:"Backup only"}),el("option",{value:"off",textContent:"Off"})))));
   for(const k of K)f["role_"+k].value=c.roles[k];modes()}
 function modes(){const f=$("#cfg"),fo=f.scheduler.value=="failover";$("#modehint").textContent=HINT[f.scheduler.value];for(const k of K){const s=f["role_"+k];s.options[1].disabled=!fo;if(!fo&&s.value=="backup")s.value="on"}}
+
+/* the train: speed against the limit of the track */
+const row=(a,b)=>el("div",{},el("span",{textContent:a}),b),num=v=>Math.round(v);
+function ride(){const t=S?.train||(S?.gps?.fix?S.gps:null),r=S?.rail;$("#ride").hidden=!t;if(!t)return;
+  const m=r?.limit,v=t.kmh,has=m&&v!=null,pc=has?num(100*v/m):0;
+  $("#rname").textContent=t.name||"Our train";$("#rwhere").textContent=t.near?"Near "+t.near.name:"";$("#rsign").hidden=!m;$("#rsign").textContent=m||"";$("#rmeter").hidden=!has;
+  $("#rv").replaceChildren(v==null?"–":String(num(v)),el("small",{textContent:m?` of ${m} km/h`:" km/h"}));$("#rshare").textContent=has?`${pc}% of the speed limit here`:"The speed limit here is not known.";$("#rmeter i").style.width=Math.min(100,pc)+"%";
+  const s=S.trip?.stops?.[S.trip.cur],late=s?.t&&s.plan?num((new Date(s.t)-new Date(s.plan))/6e4):0,n=r?.next,tn=r?.tunnel_next;
+  $("#rfacts").replaceChildren(...[s&&row(S.trip.at?"At":"Next stop",`${s.name}${s.t?", "+clock(new Date(s.t)/1000):""}${late>0?` (${late} min late)`:""}`),n&&row("Next limit",`${n.limit} km/h ${n.km?"in "+n.km+" km":"now"}`),
+    r?.tunnel?row("Tunnel",(r.tunnel===1?"Inside one":r.tunnel)+(r.tunnel_left!=null?`, ${r.tunnel_left} km to go`:"")):tn&&row("Next tunnel",`${tn.name?tn.name+" ":""}in ${tn.km} km, ${tn.long} km long`),r?.line&&row("Line",r.line)].filter(Boolean));
+  const p=r?.profile||[],end=r?.profile_km;$("#rahead").hidden=!(p.length&&end>1);if(p.length&&end>1){$("#rkm").textContent=num(end);const q=[];p.forEach((x,i)=>{const z=i+1<p.length?p[i+1][0]:end;q.push({x:x[0],m:x[1]},{x:z,m:x[1]})});
+    plot("#c3",q,[["m","Limit","var(--accent)"]],{unit:"km/h",x:v=>v?`${+v.toFixed(1)} km`:"Here",name:"Speed limits ahead",area:1})}}
+/* the 5G router */
+const power=v=>v==null?"–":`${v} dBm, ${v>=-85?"strong":v>=-100?"fair":v>=-110?"weak":"very weak"}`,clean=v=>v==null?"–":`${v} dB, ${v>=20?"very clean":v>=10?"clean":v>=0?"noisy":"very noisy"}`;
+function router(){const r=S.router,q=$("#router");if(!r){q.replaceChildren(el("dt",{textContent:"State"}),el("dd",{textContent:"No answer from the router"}));$("#rtabs").replaceChildren();return}
+  const l=r.lte||{},n=r.nr,o={"Network":[r.net,r.operator,r.roaming?"roaming":""].filter(Boolean).join(", ")||"–","5G signal":n?power(n.rsrp):"Not in use","5G clarity":n?clean(n.snr):"–","5G band":n?.band||"–","4G signal":power(l.rsrp),"4G clarity":clean(l.snr),"4G bands in use":(l.bands||[]).map(b=>`B${b.band} (${b.mhz} MHz)`).join(" + ")||"–",
+    "Tower and sector":r.tower?`${r.tower} / ${r.sector}`:"–","Traffic now":`${rate(r.down)} down, ${rate(r.up)} up`,"Data this month":size(r.month),"Modem temperature":r.temp==null?"–":`${r.temp} °C${r.hot?", slowed down by heat":""}`};
+  if(r.note)o["Note"]=`Limited data: ${r.note}`;
+  q.replaceChildren(...Object.entries(o).flatMap(([a,b])=>[el("dt",{textContent:a}),el("dd",{textContent:b})]));
+  const tab=(h,rows)=>el("table",{},el("thead",{},el("tr",{},...h.map(x=>el("th",{textContent:x})))),el("tbody",{},...rows.map(c=>el("tr",{},...c.map(x=>el("td",{textContent:x??"–"}))))));
+  const old=$("#rtabs details")?.open,near=(r.near||[]).slice().sort((a,b)=>b.rsrp-a.rsrp);
+  $("#rtabs").replaceChildren(el("details",{open:!!old},el("summary",{textContent:"Antennas and nearby cells"}),tab(["Antenna","4G signal","4G clarity","5G signal"],[0,1,2,3].map(i=>[i+1,l.ant?.[i]!=null?l.ant[i]+" dBm":null,l.ant_snr?.[i]!=null?l.ant_snr[i]+" dB":null,n?.ant?.[i]!=null?n.ant[i]+" dBm":null])),el("h3",{textContent:"4G cells it can hear"}),tab(["Cell","Channel","Signal"],near.map(c=>[c.pci+(c.pci==l.pci?" (in use)":""),c.channel,c.rsrp+" dBm"]))))}
+/* recorded journeys */
+let J=null,Jid=null,Jt=0;
+async function loadTrip(){Jt=Date.now();try{const r=await fetch("/api/journey"+(Jid?"?trip="+Jid:""));if(!r.ok)throw Error();J=await r.json()}catch{return}drawTrip()}
+$("#trips").onchange=e=>{Jid=+e.target.value;e.target.blur();loadTrip()};
+function drawTrip(){const L=S?.log||{};$("#saved").textContent=L.error?`Recording has stopped: ${L.error}.`:L.rows?`${L.rows.toLocaleString()} readings since ${new Date(L.since*1000).toLocaleString([],{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}, ${size(L.bytes)}. A new one every 2 seconds, kept across restarts.`:"Nothing has been recorded yet.";
+  if(!J||$("#journey").hidden)return;const it=J.trip,s=J.sum||{},P=J.points;
+  if(!it){$("#jsum").textContent="No journey yet. Recording starts when the Pi is on a train's Wi-Fi.";$("#csv1").hidden=true;return}
+  if(document.activeElement!=$("#trips"))$("#trips").replaceChildren(...J.trips.map(t=>el("option",{value:t.id,selected:t.id==it.id,textContent:`${t.train}, ${new Date(t.start*1000).toLocaleDateString([],{day:"numeric",month:"short"})}, ${clock(t.start)} to ${clock(t.end)}`})));
+  $("#csv1").hidden=false;$("#csv1").href="/api/journey.csv?trip="+it.id;
+  $("#jsum").replaceChildren(...[["Distance",s.km!=null?num(s.km)+" km":"–"],["Top speed",s.top!=null?num(s.top)+" km/h":"–"],["Average while moving",s.moving!=null?num(s.moving)+" km/h":"–"],["Of the limit, on average",s.share!=null?num(s.share)+"%":"–"],["Time on 5G",s.five!=null?num(s.five)+"%":"–"],["Towers used",s.towers||"–"],["Fastest download",rate(s.fast)]].map(([a,b])=>row(a,el("b",{textContent:b}))));
+  const gap=Math.max(20,J.step*3),x=v=>clock(v),tip=v=>clock(v,1);
+  plot("#j1",P,[["m","Limit","var(--dim)"],["v","Train","var(--accent)"]],{unit:"km/h",x,tip,gap,at:"t",name:"Train speed and speed limit"});
+  plot("#j2",P,[["d","Download","var(--accent)"]],{fmt:rate,short:v=>v>=1e6?+(v/1e6).toFixed(1)+"M":v?num(v/1e3)+"k":"0",floor:1e6,x,tip,gap,at:"t",name:"Download speed",area:1});
+  plot("#j3",P,[["lte","4G","var(--dim)"],["nr","5G","var(--accent)"]],{unit:"dBm",min:-130,max:-60,x,tip,gap,at:"t",name:"Mobile signal strength"})}
+/* lines over time or distance, with a readout under the pointer */
+function plot(id,P,series,o){const box=$(id),W=box.clientWidth,Ht=box.clientHeight;if(!W||P.length<2)return;const at=o.at||"x",l=56,b=24,top=8,right=10,x0=P[0][at],x1=P[P.length-1][at],fmt=o.fmt||(v=>`${num(v)} ${o.unit}`),short=o.short||(v=>num(v));
+  const lo=o.min??0,hi=o.max??nice(Math.max(o.floor||50,...P.flatMap(p=>series.map(([k])=>p[k]||0)))),x=v=>l+(W-l-right)*(v-x0)/(x1-x0||1),y=v=>Ht-b-(Ht-b-top)*(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo),s=sv("svg",{viewBox:`0 0 ${W} ${Ht}`,role:"img","aria-label":o.name});
+  for(let i=0;i<=2;i++){const v=lo+(hi-lo)*i/2;s.append(sv("line",{x1:l,x2:W-right,y1:y(v),y2:y(v),stroke:`var(--${i?"line":"axis"})`}),sv("text",{x:l-8,y:y(v)+4,"text-anchor":"end"},short(v)))}
+  s.append(sv("text",{x:l,y:Ht-5},o.x(x0)),sv("text",{x:l+(W-l-right)/2,y:Ht-5,"text-anchor":"middle"},o.x((x0+x1)/2)),sv("text",{x:W-right,y:Ht-5,"text-anchor":"end"},o.x(x1)));
+  for(const[k,,col]of series){const runs=[];let r=null,last=null;for(const p of P){if(p[k]==null||last!=null&&o.gap&&p[at]-last>o.gap)r=null;if(p[k]!=null){if(!r)runs.push(r=[]);r.push(p);last=p[at]}}
+    for(const r of runs){const d=r.map(p=>`${x(p[at]).toFixed(1)},${y(p[k]).toFixed(1)}`).join("L");if(o.area)s.append(sv("path",{d:`M${x(r[0][at]).toFixed(1)},${y(lo)}L${d}L${x(r[r.length-1][at]).toFixed(1)},${y(lo)}Z`,fill:col,opacity:.13}));s.append(sv("path",{d:"M"+d,fill:"none",stroke:col,"stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"}))}}
+  const hair=sv("line",{y1:top,y2:Ht-b,stroke:"var(--dim)",visibility:"hidden"});s.append(hair);const tip=el("div",{className:"tip"});box.replaceChildren(s,tip);
+  const move=cx=>{const p=P.reduce((a,q)=>Math.abs(x(q[at])-cx)<Math.abs(x(a[at])-cx)?q:a),X=x(p[at]);hair.setAttribute("x1",X);hair.setAttribute("x2",X);hair.setAttribute("visibility","visible");
+    tip.replaceChildren(el("span",{className:"dim",textContent:(o.tip||o.x)(p[at])}),...series.filter(([k])=>p[k]!=null).map(([k,n,col])=>el("div",{},el("i",{style:`background:${col}`}),el("b",{textContent:fmt(p[k])}),el("span",{className:"dim",textContent:n}))));tip.style.display="block";const w=tip.offsetWidth;tip.style.left=Math.max(0,X+12+w>W?X-w-12:X+12)+"px"};
+  box.onpointermove=e=>{box.cx=e.clientX-box.getBoundingClientRect().left;move(box.cx)};box.onpointerleave=()=>{box.cx=null;tip.style.display="none";hair.setAttribute("visibility","hidden")};if(box.cx!=null)move(box.cx)}
 
 /* charts */
 const NS="http://www.w3.org/2000/svg",sv=(t,a,txt)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e};
@@ -225,7 +294,7 @@ function charts(){if(!S||$("#status").hidden)return;const f=dir;
   if($("#tbl").open){const[P]=windowed();$("#tbl thead").replaceChildren(el("tr",{},...["Time",...K.map(k=>L[k])].map(x=>el("th",{textContent:x}))));
     $("#tbl tbody").replaceChildren(...P.slice(-20).reverse().map(p=>el("tr",{},el("td",{textContent:clock(p.t,1)}),...K.map(k=>el("td",{textContent:rate(p[f][k])+(p.r[k]?`, ${Math.round(p.r[k])} ms`:"")})))))}}
 for(const[id,fn]of[["#dir",v=>dir=v],["#range",v=>range=+v]])$$(id+" button").forEach(b=>b.onclick=()=>{fn(b.dataset.v);$$(id+" button").forEach(o=>o.setAttribute("aria-pressed",o==b));charts()});
-$("#tbl").ontoggle=charts;addEventListener("resize",charts);
+$("#tbl").ontoggle=charts;addEventListener("resize",()=>{charts();if(S)ride();drawTrip()});
 
 /* settings */
 $("#speed").onclick=e=>post("speedtest",{},e.target).then(poll);
@@ -246,7 +315,7 @@ async function poll(){if(busy)return;busy=true;try{const c=new AbortController,t
   const get=u=>fetch(u,{signal:c.signal}).then(r=>{if(!r.ok)throw Error();return r.json()});
   const s=await get("/api/state");if(!s.ready)return;
   if(!H.length||fails||s.last.t-H[H.length-1].t>5)H=await get("/api/history");else if(s.last.t>H[H.length-1].t)H.push(s.last);
-  clearTimeout(t);H=H.slice(-900);S=s;fails=0;render();charts()}catch(e){if(++fails>2){$("#headline").textContent="No answer from the Pi";$("#sub").textContent="Check that this device is still on the hotspot. Retrying…"}if(e instanceof ReferenceError||e instanceof TypeError&&!/fetch|network|load/i.test(e.message))console.error(e)}finally{busy=false}}
+  clearTimeout(t);H=H.slice(-900);S=s;fails=0;render();charts();if(!$("#journey").hidden&&Date.now()-Jt>15000)loadTrip()}catch(e){if(++fails>2){$("#headline").textContent="No answer from the Pi";$("#sub").textContent="Check that this device is still on the hotspot. Retrying…"}if(e instanceof ReferenceError||e instanceof TypeError&&!/fetch|network|load/i.test(e.message))console.error(e)}finally{busy=false}}
 poll();setInterval(()=>document.hidden||poll(),2000);
 </script>
 </body>

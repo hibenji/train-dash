@@ -17,6 +17,7 @@ R["trip"]=srv.trip_info(json.load(open('tools/trip.json')))
 for i,p in enumerate(h): p["p"]=[46.80+.195*i/899,13.47-.30*(i/899)**.6]
 N={"name":"Obervellach","country":"AT","km":5.6}
 R["train"]={"name":"ICE 116","kmh":98.8,"fix":True,"lat":46.995,"lon":13.170,"near":N}
+R["rail"]={"limit":100,"line":"Tauernbahn","ref":"220 01","tunnel":None,"bridge":None,"next":{"limit":80,"km":2.4},"tunnel_left":None,"tunnel_next":None,"profile":[[0,100],[2.4,80,47.01,13.165]],"profile_km":20}
 R["gps"]={"fix":True,"heard":8,"sats":7,"lat":46.9951,"lon":13.1702,"kmh":98.1,"alt":712,"near":N} if os.environ.get("FIX")=="1" else {"fix":False,"heard":0,"lat":None,"lon":None,"kmh":None}
 class H(BaseHTTPRequestHandler):
     def log_message(s,*a):pass
